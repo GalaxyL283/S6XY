@@ -3,23 +3,66 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#171521" />
-  <meta name="description" content="SEXYSIX — six friends, one open social corner of the internet." />
-  <title>SEXYSIX — The Open Social Club</title>
+  <meta name="theme-color" content="#111214" />
+  <meta name="description" content="SEXYSIX — six friends, one shared corner of the internet." />
+  <title>SEXYSIX — Members Club</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Syne:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
   <script src="config.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
+  <div id="entryScreen" class="entry-screen">
+    <div class="entry-shell">
+      <section class="entry-intro">
+        <div class="entry-brand-mark">S</div>
+        <div class="entry-overline">THE SIX MEMBERS CLUB</div>
+        <h1>SEXY<span>SIX</span></h1>
+        <p class="entry-tagline">Six people. One shared corner of the internet.</p>
+        <div class="entry-roster">
+          <div class="entry-roster-label">THE LINE-UP</div>
+          <div class="entry-roster-grid">
+            <span>Anirudh</span><span>Anisha</span><span>Adhita</span>
+            <span>Dhivi</span><span>Rishit</span><span>Maya</span>
+          </div>
+        </div>
+        <a class="entry-anthem" href="https://www.youtube.com/watch?v=rp-Ob1lPF9o" target="_blank" rel="noopener noreferrer">PLAY THE SIX ANTHEM <span>↗</span></a>
+      </section>
+      <section class="entry-card">
+        <div class="entry-card-top"><span class="entry-kicker">MEMBERS ONLY</span><span class="entry-status"><i></i> ENTRY OPEN</span></div>
+        <h2>Come on in.</h2>
+        <p class="entry-copy">Pick your name and enter the shared club password.</p>
+        <form id="entryForm" class="entry-form">
+          <label for="entryName">YOUR NAME</label>
+          <select id="entryName" required>
+            <option value="" selected disabled>Choose your profile</option>
+            <option value="anirudh">Anirudh</option>
+            <option value="anisha">Anisha</option>
+            <option value="adhita">Adhita</option>
+            <option value="dhivi">Dhivi</option>
+            <option value="rishit">Rishit</option>
+            <option value="maya">Maya</option>
+          </select>
+          <label for="entryPassword">SHARED PASSWORD</label>
+          <div class="password-wrap"><input id="entryPassword" type="password" autocomplete="current-password" placeholder="Enter the club password" required /><button type="button" id="togglePassword" aria-label="Show password">SHOW</button></div>
+          <p id="entryError" class="entry-error" role="alert"></p>
+          <button class="entry-submit" type="submit">ENTER SEXYSIX <span>↗</span></button>
+        </form>
+        <div class="entry-footnote">ONE PASSWORD · SIX PROFILES · ZERO DRAMA (ALLEGEDLY)</div>
+        <p class="entry-security-note">This is a lightweight browser-only entry gate, not secure authentication. Do not use it to protect sensitive photos or conversations.</p>
+      </section>
+    </div>
+    <div class="entry-bottom-line"><span>SEXYSIX / EST. 2026</span><span>THE OFFICIAL UNOFFICIAL CLUB</span></div>
+  </div>
+
   <div id="app" class="app-shell">
-    <div id="mainApp" class="main-app">
+    <div id="mainApp" class="main-app hidden">
       <aside class="sidebar">
         <button class="brand-lockup sidebar-brand" data-view="home" aria-label="Go to home">
           <div class="brand-mark"><span>S</span></div>
-          <div><div class="brand-word">SEXY<span>SIX</span></div><div class="brand-kicker">OPEN SOCIAL CLUB</div></div>
+          <div><div class="brand-word">SEXY<span>SIX</span></div><div class="brand-kicker">THE SIX MEMBERS CLUB</div></div>
         </button>
         <div class="sidebar-section-label">YOUR CORNER</div>
         <nav class="primary-nav" aria-label="Main navigation">
@@ -28,7 +71,7 @@
           <button class="nav-item" data-view="shame"><span class="nav-icon">✳</span> Wall of Shame</button>
           <button class="nav-item" id="messagesToggle" aria-expanded="true"><span class="nav-icon">▤</span> Messages <span class="nav-chevron">⌄</span></button>
           <div id="messageDropdown" class="message-dropdown">
-            <div class="sidebar-sub-label">THE SIX</div>
+            <div class="sidebar-sub-label">DIRECT MESSAGES</div>
             <div id="dmList" class="dm-list"></div>
             <button class="dm-link group-link" data-chat="group"><span class="group-chat-icon">✳</span><span>Group chat</span><i class="online-dot"></i></button>
           </div>
@@ -38,29 +81,29 @@
           <button class="profile-mini" id="myProfileButton">
             <div class="avatar avatar-small" id="myAvatar">AN</div>
             <span class="profile-mini-copy"><b id="myDisplayName">Anirudh</b><small id="myUsername">@anirudh</small></span>
-            <span class="profile-mini-more">···</span>
+            <span class="profile-mini-more">↗</span>
           </button>
         </div>
       </aside>
 
       <main class="main-column">
         <header class="topbar">
-          <div class="topbar-page"><span class="topbar-eyebrow">OPEN ACCESS · PUBLIC MODE</span><span id="topbarTitle">Home</span></div>
+          <div class="topbar-page"><span class="topbar-eyebrow">THE SIX MEMBERS CLUB</span><span id="topbarTitle">Home</span></div>
           <div class="topbar-actions">
-            <label class="identity-control"><span>POSTING AS</span><select id="identitySelector" aria-label="Choose public profile"></select></label>
+            <div class="signed-in-label"><span>SIGNED IN AS</span><b id="topbarMemberLabel">Anirudh</b></div>
             <button class="icon-button" id="notificationsButton" aria-label="Notifications" title="Notifications">♧<span class="notification-dot"></span></button>
             <button class="topbar-avatar" id="topbarAvatar" aria-label="My profile">AN</button>
+            <button class="signout-button" id="signOutButton">SIGN OUT</button>
           </div>
         </header>
-        <div class="public-mode-notice"><span class="public-mode-icon">◎</span><span><b>OPEN PUBLIC MODE</b> — Anyone with the site link can view content and post using any of the six names. Do not upload private photos, personal details, or sensitive conversations.</span></div>
         <div id="viewRoot" class="view-root"></div>
         <footer class="site-footer"><span>SEXYSIX © <span id="yearNow"></span></span><span>MADE OF MEMORIES & QUESTIONABLE DECISIONS</span></footer>
       </main>
 
       <aside class="right-rail">
         <section class="rail-card now-card">
-          <div class="rail-card-heading"><span>THE CLUB</span><span class="live-pill"><i></i> LIVE</span></div>
-          <div class="club-stat"><strong>06</strong><span>members<br/>open access</span></div>
+          <div class="rail-card-heading"><span>THE CLUB</span><span class="live-pill"><i></i> SIX ONLINE (IN SPIRIT)</span></div>
+          <div class="club-stat"><strong>06</strong><span>members<br/>one shared space</span></div>
           <div class="rail-rule"></div>
           <div class="rail-small-row"><span>Today's mood</span><b>Unsupervised ✳</b></div>
         </section>
@@ -70,13 +113,12 @@
         </section>
         <section class="rail-quote-card">
           <div class="quote-mark">“</div>
-          <p>Six members.<br/>No adult supervision.<br/><b>Great idea.</b></p>
+          <p>Six members.<br/>One shared brain cell.<br/><b>Currently missing.</b></p>
           <span>— THE SIX, PROBABLY</span>
         </section>
       </aside>
     </div>
   </div>
-
   <div id="modalRoot"></div>
   <div id="toastRoot" class="toast-root" aria-live="polite"></div>
 </body>
