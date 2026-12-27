@@ -4,46 +4,22 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#171521" />
-  <meta name="description" content="SEXYSIX — six people, one private corner of the internet." />
-  <title>SEXYSIX — The Private Social Club</title>
+  <meta name="description" content="SEXYSIX — six friends, one open social corner of the internet." />
+  <title>SEXYSIX — The Open Social Club</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Syne:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
   <div id="app" class="app-shell">
-    <section id="loginScreen" class="login-screen">
-      <div class="login-card">
-        <div class="brand-lockup brand-lockup-login">
-          <div class="brand-mark" aria-label="SEXYSIX S logo"><span>S</span></div>
-          <div><div class="brand-word">SEXY<span>SIX</span></div><div class="brand-kicker">THE PRIVATE SOCIAL CLUB</div></div>
-        </div>
-        <p class="login-intro">Six people. One little corner of the internet.</p>
-        <div id="loginError" class="form-error" aria-live="polite"></div>
-        <form id="loginForm" class="login-form">
-          <label>Email address<input id="loginEmail" type="email" autocomplete="username" placeholder="you@example.com" required /></label>
-          <label>Password<input id="loginPassword" type="password" autocomplete="current-password" placeholder="Your password" required /></label>
-          <button class="button button-primary button-wide" type="submit">ENTER THE CLUB <span>↗</span></button>
-        </form>
-        <div id="demoLogin" class="demo-login">
-          <div class="demo-divider"><span>DESIGN PREVIEW</span></div>
-          <p>Preview the interface with a sample member. Demo data stays in this browser session.</p>
-          <div class="demo-member-grid" id="demoMemberGrid"></div>
-        </div>
-        <p class="login-footnote">PRIVATE BY DESIGN · SIX MEMBER ACCOUNTS</p>
-      </div>
-      <div class="login-side-note">A VERY EXCLUSIVE<br/>VERY UNOFFICIAL<br/><b>FRIENDSHIP NETWORK</b></div>
-    </section>
-
-    <div id="mainApp" class="main-app hidden">
+    <div id="mainApp" class="main-app">
       <aside class="sidebar">
         <button class="brand-lockup sidebar-brand" data-view="home" aria-label="Go to home">
           <div class="brand-mark"><span>S</span></div>
-          <div><div class="brand-word">SEXY<span>SIX</span></div><div class="brand-kicker">PRIVATE SOCIAL CLUB</div></div>
+          <div><div class="brand-word">SEXY<span>SIX</span></div><div class="brand-kicker">OPEN SOCIAL CLUB</div></div>
         </button>
         <div class="sidebar-section-label">YOUR CORNER</div>
         <nav class="primary-nav" aria-label="Main navigation">
@@ -64,18 +40,19 @@
             <span class="profile-mini-copy"><b id="myDisplayName">Anirudh</b><small id="myUsername">@anirudh</small></span>
             <span class="profile-mini-more">···</span>
           </button>
-          <button id="signOutButton" class="signout-button">↪ Sign out</button>
         </div>
       </aside>
 
       <main class="main-column">
         <header class="topbar">
-          <div class="topbar-page"><span class="topbar-eyebrow">THE SIX ARE ONLINE</span><span id="topbarTitle">Home</span></div>
+          <div class="topbar-page"><span class="topbar-eyebrow">OPEN ACCESS · PUBLIC MODE</span><span id="topbarTitle">Home</span></div>
           <div class="topbar-actions">
+            <label class="identity-control"><span>POSTING AS</span><select id="identitySelector" aria-label="Choose public profile"></select></label>
             <button class="icon-button" id="notificationsButton" aria-label="Notifications" title="Notifications">♧<span class="notification-dot"></span></button>
             <button class="topbar-avatar" id="topbarAvatar" aria-label="My profile">AN</button>
           </div>
         </header>
+        <div class="public-mode-notice"><span class="public-mode-icon">◎</span><span><b>OPEN PUBLIC MODE</b> — Anyone with the site link can view content and post using any of the six names. Do not upload private photos, personal details, or sensitive conversations.</span></div>
         <div id="viewRoot" class="view-root"></div>
         <footer class="site-footer"><span>SEXYSIX © <span id="yearNow"></span></span><span>MADE OF MEMORIES & QUESTIONABLE DECISIONS</span></footer>
       </main>
@@ -83,7 +60,7 @@
       <aside class="right-rail">
         <section class="rail-card now-card">
           <div class="rail-card-heading"><span>THE CLUB</span><span class="live-pill"><i></i> LIVE</span></div>
-          <div class="club-stat"><strong>06</strong><span>members<br/>no guest list</span></div>
+          <div class="club-stat"><strong>06</strong><span>members<br/>open access</span></div>
           <div class="rail-rule"></div>
           <div class="rail-small-row"><span>Today's mood</span><b>Unsupervised ✳</b></div>
         </section>

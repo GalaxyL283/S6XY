@@ -63,8 +63,6 @@ a{color:inherit}
 .profile-mini-copy b{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .profile-mini-copy small{font-size:10px;color:var(--muted)}
 .profile-mini-more{color:var(--muted);font-size:20px}
-.signout-button{margin:9px 0 0 10px;background:none;border:0;color:var(--muted-2);font-size:11px}
-.signout-button:hover{color:var(--pink-2)}
 .avatar{width:43px;height:43px;border-radius:50%;display:grid;place-items:center;background:var(--avatar-bg,#4a344a);color:var(--cream);font:800 14px "Syne",sans-serif;border:2px solid rgba(244,232,219,.16);overflow:hidden;flex:0 0 auto;background-size:cover;background-position:center}
 .avatar img{width:100%;height:100%;object-fit:cover}
 .avatar-small{width:34px;height:34px;font-size:11px}
@@ -283,3 +281,12 @@ a{color:inherit}
   .chat-list-person small{display:none}
   .chat-window{min-height:0;flex:1}
 }
+
+/* Open public mode */
+.public-mode-notice{display:flex;align-items:flex-start;gap:10px;margin:14px 0 0;padding:11px 13px;border:1px solid #5b4359;border-radius:12px;background:#211e2d;color:#e8d8d9;font-size:10px;line-height:1.5}
+.public-mode-notice b{color:#f36ca7;letter-spacing:.7px}
+.public-mode-icon{color:#f36ca7;font-size:17px;line-height:1}
+.identity-control{display:flex;align-items:center;gap:8px;color:#b4a8bc;font:800 8px "DM Sans",sans-serif;letter-spacing:1px}
+.identity-control select{max-width:125px;background:#211e2d;border:1px solid #44384b;border-radius:10px;padding:8px 10px;color:#f4e8db;font:700 10px "DM Sans",sans-serif;outline:none}
+.identity-control select:focus{border-color:#f36ca7}
+@media(max-width:760px){.identity-control{gap:5px}.identity-control>span{display:none}.identity-control select{max-width:104px;padding:7px 7px;font-size:9px}.public-mode-notice{font-size:9px;margin-top:9px}}

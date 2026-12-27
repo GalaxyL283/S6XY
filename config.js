@@ -1,13 +1,6 @@
-/*
-  SEXYSIX setup:
-  - Keep PREVIEW_MODE true while exploring the design.
-  - For a private live site, add your Supabase project URL + anon key,
-    set PREVIEW_MODE to false, and provision only the six approved accounts.
-  - Add a GIPHY API key to enable GIF search (the picker requests PG-rated GIFs).
-*/
+/* Optional public integrations for SEXYSIX.
+   No authentication or Supabase configuration is used in this version.
+   A GIPHY API key is optional; add one only if you have permission to use it. */
 window.SEXYSIX_CONFIG = {
-  PREVIEW_MODE: true,
-  SUPABASE_URL: "https://YOUR-PROJECT.supabase.co",
-  SUPABASE_ANON_KEY: "YOUR_SUPABASE_ANON_KEY",
   GIPHY_API_KEY: "YOUR_GIPHY_API_KEY"
 };
