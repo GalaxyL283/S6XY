@@ -1,27 +1,26 @@
-# SEXYSIX — the group chat, but a website
+# SEXYSIX — Burgundy Luxe Edition
 
-A casual six-person social-site demo with the group's photo as the homepage feature.
+A simple six-person group site with a photo-led home page, member profiles, posts, a memory wall, a Wall of Shame and chat screens.
 
-## What's in this build
+## What's changed in this edition
 
-- A lightweight entry screen with the six names and shared code `SEXYSIX1`.
-- The uploaded group photo on the homepage.
-- Clickable face hotspots: Anisha (top-left girl), Dhivi (top-middle girl with glasses), Maya (top-right girl), Adhita (bottom-left boy), Anirudh (bottom-middle boy with tilted head), and Rishit (bottom-right boy).
-- Each hotspot opens the matching member profile.
-- The YouTube URL is displayed as the group's description and opens in a new tab.
-- A gently animated, flat-line water/wind pattern behind the page.
-- Solid-colour cards, posts, chat panels and widgets for readability.
-- Existing profile, feed, memory wall, Wall of Shame, message, emoji and GIF UI interactions retained.
+- Burgundy Luxe palette from the supplied reference: Oxblood `#3B0A14`, Burgundy `#6B1D2A`, Soft Gold `#B79A6A`, Taupe `#D8C9B0`, and Cream `#F6F1EA`.
+- Flat-colour panels and widgets. A subtle moving line pattern remains behind the interface.
+- Cleaner entry page and homepage with decorative copy removed.
+- The homepage group photograph is stored beside `index.html` as `sexysix-group-photo.webp`, so its relative path remains stable when the folder is moved or hosted.
+- The six face hotspots are invisible but clickable: Anisha (top-left girl), Dhivi (top-middle girl), Maya (top-right girl), Adhita (bottom-left boy), Anirudh (bottom-middle boy), and Rishit (bottom-right boy).
+- The YouTube link appears under the label **The Group Anthem**.
+- Group participant names appear in the chat header only when the Group chat is selected. The individual DM list remains available from Messages.
+- Old demo-only sample posts and messages have been removed; members can create their own.
 
 ## Run locally
 
 1. Extract the ZIP.
-2. Open `index.html` in a current browser, or run `python -m http.server 8000` from this folder.
-3. Visit `http://localhost:8000`.
-4. Choose a name and enter `SEXYSIX1`.
+2. Open the `S6XY-main` folder.
+3. Run `start-preview.bat`, or run `python -m http.server 8000` from this folder.
+4. Visit `http://localhost:8000`.
+5. Choose a name and enter the shared entry password `SEXYSIX1`.
 
-## Important notes
+## Important
 
-This is still a static browser-only version. Its shared password is visible in JavaScript and is not secure authentication. Posts, profiles, photos, Wall of Shame submissions and chats save only in the visitor's browser; they do not sync across different devices. Do not put sensitive content or photos online using this version. GIF search needs a GIPHY API key in `config.js`; the emoji picker and text messaging UI work without one.
-
-The animated background is CSS-only and respects `prefers-reduced-motion`.
+This is a browser-only build without Supabase or a shared backend. The common entry password is visible in the client-side JavaScript and is not secure authentication. Posts, profiles, chats and uploaded images are saved only in each visitor's browser and do not synchronise across devices. GIPHY search still needs a GIPHY API key in `config.js`.

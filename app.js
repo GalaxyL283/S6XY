@@ -25,18 +25,8 @@
     { id:'dhivi', username:'dhivi', display_name:'Dhivi', initials:'DH', side:'girls', bio:'Online, but emotionally on airplane mode.', colour:'#554247', active_seconds:0 }
   ];
 
-  const seedPosts = [
-    { id:'p1', author_id:'anisha', body:'Official announcement: this group chat has never once been normal. Please keep it that way. ✨', created_at:new Date(Date.now()-1000*60*18).toISOString(), likes:4, comments:2, reposts:1 },
-    { id:'p2', author_id:'rishit', body:'Six people. One shared brain cell. We are currently trying to locate it. 🧠', created_at:new Date(Date.now()-1000*60*60*4).toISOString(), likes:5, comments:3, reposts:2 },
-    { id:'p3', author_id:'maya', body:'This is your reminder that the camera roll is a public safety concern. 📸', created_at:new Date(Date.now()-1000*60*60*20).toISOString(), likes:3, comments:1, reposts:0 }
-  ];
-  const sampleMessages = {
-    group:[
-      {id:'m1',sender_id:'anirudh',body:'Welcome to the official headquarters of nonsense. 🫡',created_at:new Date(Date.now()-1000*60*50).toISOString()},
-      {id:'m2',sender_id:'adhita',body:'who gave us internet access',created_at:new Date(Date.now()-1000*60*47).toISOString()},
-      {id:'m3',sender_id:'maya',body:'Nobody. That is the concerning part. 😭',created_at:new Date(Date.now()-1000*60*44).toISOString()}
-    ]
-  };
+  const seedPosts = [];
+  const sampleMessages = { group: [] };
   const EMOJIS = ['😂','😭','💀','❤️','🫶','✨','😎','🤡','🙃','😶‍🌫️','👀','🔥','💅','🥲','😈','🤨','🫡','🤝','🧠','🫠','🥳','😴','🤯','😤','😍','🤌','🦋','🌚','🍿','🧃','🧍','🧎','🚩','⭐','💀','🐸','🫣','🤭','😏','🥹','💗','🎀','🪩','📸','🗣️','💬','🫥','🤠','🙄','😵‍💫','🍉','🧸','🧨','🛸','👑','🧋','🪄','🫧','🤍','💜','💛','🖤','🩷','🩵'];
 
   let members = seedMembers.map(m => ({...m}));
@@ -66,14 +56,14 @@
     try {
       const saved = JSON.parse(localStorage.getItem(LOCAL_KEY) || '{}');
       if (Array.isArray(saved.members)) members = seedMembers.map(seed => ({...seed, ...(saved.members.find(m => m.id === seed.id) || {})}));
-      if (Array.isArray(saved.posts)) posts = saved.posts;
+      if (Array.isArray(saved.posts)) posts = saved.posts.filter(p => !['p1','p2','p3'].includes(String(p.id))); 
       if (saved.demoLikes) demoLikes = new Set(saved.demoLikes);
       if (saved.demoReposts) demoReposts = new Set(saved.demoReposts);
       if (saved.commentsByPost) commentsByPost = saved.commentsByPost;
       if (Array.isArray(saved.galleryPhotos)) galleryPhotos = saved.galleryPhotos;
       if (saved.wallRound) wallRound = saved.wallRound;
       if (Array.isArray(saved.wallSubmissions)) wallSubmissions = saved.wallSubmissions;
-      if (saved.chatMessages) chatMessages = saved.chatMessages;
+      if (saved.chatMessages) { chatMessages = saved.chatMessages; if (Array.isArray(chatMessages.group)) chatMessages.group = chatMessages.group.filter(m => !['m1','m2','m3'].includes(String(m.id))); }
       return saved.currentMemberId || 'anirudh';
     } catch (error) {
       console.warn('Could not restore local SEXYSIX data:', error);
@@ -189,7 +179,9 @@
   }
 
   function renderRail() {
-    $('railRoster').innerHTML=members.map(m=>`<button class="rail-person" data-profile="${escapeHtml(m.id)}" title="Open ${escapeHtml(m.display_name)} profile">${avatar(m)}<span class="rail-person-copy"><b>${escapeHtml(m.display_name)}</b><small>@${escapeHtml(m.username)}</small></span><i class="online-dot"></i></button>`).join('');
+    const railRoster = $('railRoster');
+    if (!railRoster) return;
+    railRoster.innerHTML=members.map(m=>`<button class="rail-person" data-profile="${escapeHtml(m.id)}" title="Open ${escapeHtml(m.display_name)} profile">${avatar(m)}<span class="rail-person-copy"><b>${escapeHtml(m.display_name)}</b><small>@${escapeHtml(m.username)}</small></span><i class="online-dot"></i></button>`).join('');
   }
 
   function setView(view, title) {
@@ -221,23 +213,31 @@
     ];
     $('viewRoot').innerHTML=`
       <section class="home-hero home-hero-casual">
-        <div class="hero-head-row"><div class="eyebrow">THE GROUP CHAT ESCAPED ITS PHONE</div><span class="hero-badge">6 people · 1 brain cell</span></div>
-        <h1 class="hero-title">SEXY SIX<span class="hero-title-mark">✳</span></h1>
-        <p class="hero-subtitle">six friends. questionable decisions. excellent photo evidence.</p>
-        <div class="group-description"><span class="group-description-label">GROUP DESCRIPTION</span><a href="https://www.youtube.com/watch?v=rp-Ob1lPF9o" target="_blank" rel="noopener noreferrer">https://www.youtube.com/watch?v=rp-Ob1lPF9o <b>↗</b></a></div>
+        <h1 class="hero-title">SEXY SIX</h1>
+        <div class="group-description">
+          <span class="group-description-label">The Group Anthem</span>
+          <a href="https://www.youtube.com/watch?v=rp-Ob1lPF9o" target="_blank" rel="noopener noreferrer">Listen on YouTube ↗</a>
+        </div>
         <figure class="group-photo-card">
           <div class="group-photo-stage">
-            <img class="group-photo-image" src="assets/sexysix-group-photo.webp" alt="The six SEXYSIX friends together" loading="eager">
-            ${faceHotspots.map(f=>`<button class="face-hotspot face-${f.id}" style="left:${f.x};top:${f.y}" data-profile="${f.id}" title="Open ${f.name}'s profile" aria-label="Open ${f.name}'s profile"><span class="face-hotspot-ring">↗</span><span class="face-hotspot-label">${f.name}</span></button>`).join('')}
+            <img id="groupPhotoImage" class="group-photo-image" src="./sexysix-group-photo.webp" alt="The six SEXYSIX friends together" loading="eager" decoding="async" fetchpriority="high">
+            ${faceHotspots.map(f=>`<button type="button" class="face-hotspot face-${f.id}" style="left:${f.x};top:${f.y}" data-profile="${f.id}" title="Open ${f.name}'s profile" aria-label="Open ${f.name}'s profile"></button>`).join('')}
           </div>
-          <figcaption><span>↑</span> tap someone's face to open their profile. yes, we made this a feature.</figcaption>
         </figure>
-        <div class="home-member-shortcuts"><span>CAN'T FIND THEM?</span>${['anisha','dhivi','maya','adhita','anirudh','rishit'].map(id=>{const m=getMember(id);return `<button type="button" data-profile="${id}">${escapeHtml(m.display_name)}</button>`;}).join('')}</div>
       </section>
-      <div class="section-top"><div><div class="eyebrow">FRESH NONSENSE</div><h2 class="section-heading">What's everyone doing?</h2></div><button class="button button-secondary" id="composePostButton">＋ Post something</button></div>
-      <div class="composer-card">${avatar(currentMember)}<button class="composer-trigger" id="composerTrigger">Say something. Make it everyone's problem.</button></div>
-      <div class="feed-list">${feed.length?feed.map(renderPost).join(''):'<div class="empty-state"><b>It\'s quiet in here.</b> Someone go first. Make it weird.</div>'}</div>`;
-    $('composePostButton').addEventListener('click',openPostComposer); $('composerTrigger').addEventListener('click',openPostComposer);
+      <div class="section-top home-feed-heading"><div><h2 class="section-heading">Posts</h2></div><button class="button button-secondary" id="composePostButton">＋ New post</button></div>
+      <div class="composer-card">${avatar(currentMember)}<button class="composer-trigger" id="composerTrigger">What's new?</button></div>
+      <div class="feed-list">${feed.length?feed.map(renderPost).join(''):'<div class="empty-state"><b>No posts yet.</b> Add the first one.</div>'}</div>`;
+    $('composePostButton').addEventListener('click',openPostComposer);
+    $('composerTrigger').addEventListener('click',openPostComposer);
+    const photo = $('groupPhotoImage');
+    photo.addEventListener('error', () => {
+      const stage = photo.closest('.group-photo-stage');
+      if (stage) {
+        stage.classList.add('photo-unavailable');
+        stage.insertAdjacentHTML('beforeend','<div class="photo-error-note">Group photo not found. Keep <b>sexysix-group-photo.webp</b> beside index.html.</div>');
+      }
+    }, {once:true});
   }
 
   function renderPost(p) {
@@ -332,8 +332,9 @@
     const contacts=members.map(m=>`<button class="chat-list-person ${activeChat===m.id?'active':''}" data-chat="${escapeHtml(m.id)}">${avatar(m)}<span><b>${escapeHtml(m.display_name)}${String(m.id)===String(currentMember.id)?' · you':''}</b><small>${String(m.id)===String(currentMember.id)?'Your profile':'Direct message'}</small></span></button>`).join('');
     const isGroup=activeChat==='group';const target=isGroup?null:getMember(activeChat);
     const msgs=chatMessages[activeChat] || (isGroup?sampleMessages.group:[]);
-    $('viewRoot').innerHTML=`<div class="eyebrow">SAY IT WITH YOUR CHEST</div><h1 class="page-title">Messages.</h1><p class="page-subtitle">Five direct messages and one group chat. This no-backend edition stores conversations on this device only.</p><div class="chat-layout"><aside class="chat-list-panel"><div class="chat-list-title">THE SIX</div>${contacts}<button class="chat-list-person ${isGroup?'active':''}" data-chat="group"><div class="group-chat-icon">✳</div><span><b>Group chat</b><small>All six members</small></span></button></aside><section class="chat-window"><header class="chat-window-head">${isGroup?'<div class="group-chat-icon">✳</div>':avatar(target)}<div><b>${isGroup?'The Six — Group Chat':escapeHtml(target.display_name)}</b><small>${isGroup?'The six members':'Direct conversation'}</small></div></header><div id="chatMessages" class="chat-messages"><div class="chat-date">THE CHAT HISTORY</div>${msgs.map(renderMessage).join('')}</div><form id="chatForm" class="chat-composer"><button class="chat-tool-button" type="button" id="emojiButton" title="Emoji">☺</button><button class="chat-tool-button" type="button" id="gifButton" title="GIFs">GIF</button><input id="chatInput" class="chat-input" placeholder="Write something…" autocomplete="off"><button class="send-button" type="submit">SEND ↗</button><div id="emojiPanel" class="emoji-panel hidden"><div class="emoji-grid">${EMOJIS.map(em=>`<button class="emoji-choice" type="button" data-emoji="${em}">${em}</button>`).join('')}</div></div><div id="gifPanel" class="gif-panel hidden"><input id="gifSearch" class="search-input" placeholder="Search GIFs…"><div class="gif-results" id="gifResults"></div><div class="gif-attribution">GIF search powered by GIPHY · PG-rated results only</div></div></form></section></div>`;
-    if(String(activeChat)===String(currentMember.id)){$('chatInput').disabled=true;$('chatInput').placeholder='This is your own profile — choose another member.';$('emojiButton').disabled=true;$('gifButton').disabled=true;$('chatForm').querySelector('.send-button').disabled=true;}
+    const groupNames=members.map(m=>m.display_name).join(' · ');
+    $('viewRoot').innerHTML=`<h1 class="page-title">Messages</h1><div class="chat-layout"><aside class="chat-list-panel"><div class="chat-list-title">CHATS</div>${contacts}<button class="chat-list-person ${isGroup?'active':''}" data-chat="group"><div class="group-chat-icon">✳</div><span><b>Group chat</b><small>All six</small></span></button></aside><section class="chat-window"><header class="chat-window-head">${isGroup?'<div class="group-chat-icon">✳</div>':avatar(target)}<div><b>${isGroup?'Group chat':escapeHtml(target.display_name)}</b>${isGroup?`<small class="group-participants">${escapeHtml(groupNames)}</small>`:'<small>Direct message</small>'}</div></header><div id="chatMessages" class="chat-messages">${msgs.map(renderMessage).join('')}</div><form id="chatForm" class="chat-composer"><button class="chat-tool-button" type="button" id="emojiButton" title="Emoji">☺</button><button class="chat-tool-button" type="button" id="gifButton" title="GIFs">GIF</button><input id="chatInput" class="chat-input" placeholder="Write something…" autocomplete="off"><button class="send-button" type="submit">SEND ↗</button><div id="emojiPanel" class="emoji-panel hidden"><div class="emoji-grid">${EMOJIS.map(em=>`<button class="emoji-choice" type="button" data-emoji="${em}">${em}</button>`).join('')}</div></div><div id="gifPanel" class="gif-panel hidden"><input id="gifSearch" class="search-input" placeholder="Search GIFs…"><div class="gif-results" id="gifResults"></div><div class="gif-attribution">GIF search powered by GIPHY</div></div></form></section></div>`;
+    if(String(activeChat)===String(currentMember.id)){$('chatInput').disabled=true;$('chatInput').placeholder='Choose another member.';$('emojiButton').disabled=true;$('gifButton').disabled=true;$('chatForm').querySelector('.send-button').disabled=true;}
     $('chatForm').addEventListener('submit',sendMessage);$('emojiButton').addEventListener('click',()=>togglePanel('emojiPanel'));$('gifButton').addEventListener('click',()=>togglePanel('gifPanel'));
     $('gifSearch').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();searchGifs(e.target.value);}});
     const msgArea=$('chatMessages');msgArea.scrollTop=msgArea.scrollHeight;
