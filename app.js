@@ -48,9 +48,11 @@
   let broCodeEntries = [];
   let presenceMap = {};
   let presenceTimer = null;
-  let wallRound = null;
-  let wallSubmissions = [];
   let chatMessages = {};
+  let messageNotifications = [];
+  let snakeInterval = null;
+  let snakeGameState = null;
+  let cropEditorState = null;
   let selectedGif = null;
   let realtimeChannel = null;
   let activeTicker = null;
@@ -68,9 +70,8 @@
       if (saved.commentsByPost) commentsByPost = saved.commentsByPost;
       if (Array.isArray(saved.galleryPhotos)) galleryPhotos = saved.galleryPhotos;
       if (Array.isArray(saved.broCodeEntries)) broCodeEntries = saved.broCodeEntries;
-      if (saved.wallRound) wallRound = saved.wallRound;
-      if (Array.isArray(saved.wallSubmissions)) wallSubmissions = saved.wallSubmissions;
       if (saved.chatMessages) { chatMessages = saved.chatMessages; if (Array.isArray(chatMessages.group)) chatMessages.group = chatMessages.group.filter(m => !['m1','m2','m3'].includes(String(m.id))); }
+      if (Array.isArray(saved.messageNotifications)) messageNotifications = saved.messageNotifications;
       return saved.currentMemberId || 'anirudh';
     } catch (error) {
       console.warn('Could not restore local SEXYSIX data:', error);
@@ -87,9 +88,8 @@
         demoLikes: [...demoLikes], demoReposts: [...demoReposts], commentsByPost,
         galleryPhotos: galleryPhotos.map(p => without(p, 'url')),
         broCodeEntries,
-        wallRound,
-        wallSubmissions: wallSubmissions.map(s => without(s, 'url')),
         chatMessages,
+        messageNotifications,
         currentMemberId: currentMember?.id || 'anirudh'
       }));
     } catch (error) {
@@ -131,7 +131,6 @@
       for (const m of members) if(m.avatar_key) m.avatar_url=await readStoredPhoto(m.avatar_key);
       for (const p of posts) if(p.image_key) p.photo_url=await readStoredPhoto(p.image_key);
       for (const p of galleryPhotos) if(p.image_key) p.url=await readStoredPhoto(p.image_key);
-      for (const p of wallSubmissions) if(p.image_key) p.url=await readStoredPhoto(p.image_key);
     } catch(error) { console.warn('Some saved photos could not be loaded:',error); }
   }
 
@@ -180,8 +179,53 @@
     refreshPresenceMarkers();
   }
   const toast = (message) => { const root=$('toastRoot'); if(!root)return; const el=document.createElement('div');el.className='toast';el.textContent=message;root.appendChild(el);setTimeout(()=>el.remove(),2800); };
+  function unreadNotifications(memberId=currentMember?.id) {
+    return messageNotifications.filter(n=>String(n.recipient_id)===String(memberId) && !n.read);
+  }
+  function refreshNotificationBadge() {
+    if(!currentMember)return;
+    const badge=$('notificationBadge');
+    if(!badge)return;
+    const count=unreadNotifications().length;
+    badge.textContent=count>99?'99+':String(count);
+    badge.classList.toggle('hidden',count===0);
+    const button=$('notificationsButton');
+    if(button)button.setAttribute('aria-label',count?`${count} unread message notifications`:'Notifications');
+  }
+  function markChatNotificationsRead(chatId) {
+    if(!currentMember)return;
+    let changed=false;
+    messageNotifications.forEach(n=>{
+      if(String(n.recipient_id)===String(currentMember.id) && String(n.chat_id)===String(chatId) && !n.read){n.read=true;changed=true;}
+    });
+    if(changed)saveLocalState();
+    refreshNotificationBadge();
+  }
+  function addMessageNotifications(chatId, message) {
+    if(!currentMember || chatId==='notes')return;
+    const recipients=chatId==='group'
+      ? members.filter(m=>String(m.id)!==String(currentMember.id)).map(m=>m.id)
+      : [chatId];
+    const snippet=message.body || (message.gif_url?'Sent a GIF':'Sent a photo');
+    recipients.forEach(recipientId=>messageNotifications.unshift({
+      id:'notif-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),
+      recipient_id:recipientId, sender_id:currentMember.id, chat_id:chatId==='group'?'group':currentMember.id,
+      body:String(snippet).slice(0,100), created_at:message.created_at||new Date().toISOString(), read:false
+    }));
+    if(messageNotifications.length>300)messageNotifications=messageNotifications.slice(0,300);
+    refreshNotificationBadge();
+  }
+  function openNotifications() {
+    const items=messageNotifications.filter(n=>String(n.recipient_id)===String(currentMember.id)).sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)).slice(0,40);
+    const content=items.length?items.map(n=>{
+      const sender=getMember(n.sender_id);
+      const label=n.chat_id==='group'?'Group Chat':sender.display_name;
+      return `<button type="button" class="notification-item ${n.read?'is-read':'is-unread'}" data-open-notification="${escapeHtml(n.id)}"><span class="notification-item-avatar">${escapeHtml(sender.initials||initials(sender.display_name))}</span><span class="notification-item-copy"><b>${escapeHtml(label)}</b><span>${escapeHtml(n.body||'New message')}</span><small>${escapeHtml(timeAgo(n.created_at))}</small></span>${n.read?'':'<i class="notification-unread-mark"></i>'}</button>`;
+    }).join(''):'<div class="empty-state"><b>No messages yet.</b> New messages will show up here.</div>';
+    showModal('Message notifications',`<div class="notifications-list">${content}</div>`);
+  }
   const showModal = (title, body, actions='') => { $('modalRoot').innerHTML=`<div class="modal-backdrop"><section class="modal-card" role="dialog" aria-modal="true"><div class="modal-head"><h2>${title}</h2><button class="modal-close" data-close-modal aria-label="Close">×</button></div>${body}${actions}</section></div>`; };
-  const closeModal = () => { $('modalRoot').innerHTML=''; pendingImage=null; };
+  const closeModal = () => { $('modalRoot').innerHTML=''; pendingImage=null; if(cropEditorState?.objectUrl)URL.revokeObjectURL(cropEditorState.objectUrl); cropEditorState=null; };
 
   function showEntry(selected='') {
     $('entryScreen').classList.remove('hidden');
@@ -206,7 +250,7 @@
     $('yearNow').textContent=new Date().getFullYear();
     $('myAvatar').dataset.memberId=currentMember.id;
     startPresenceTicker();
-    renderSidebar(); renderRail(); renderView(); startActivityTicker();
+    renderSidebar(); renderRail(); renderView(); refreshNotificationBadge(); startActivityTicker();
   }
 
   function signOut() {
@@ -235,8 +279,8 @@
     if (currentView === 'profile') return `#/profile/${encodeURIComponent(profileTarget || currentMember?.id || 'anirudh')}/${profileTab || 'posted'}`;
     if (currentView === 'chat') return `#/chat/${encodeURIComponent(activeChat || 'group')}`;
     if (currentView === 'brocode') return '#/bro-code';
+    if (currentView === 'snake') return '#/snake';
     if (currentView === 'gallery') return '#/memory-wall';
-    if (currentView === 'shame') return '#/wall-of-shame';
     return '#/home';
   }
 
@@ -259,6 +303,7 @@
       return;
     }
     if (section === 'bro-code' || section === 'brocode') { setView('brocode', 'The Bro Code', {skipHistory:true}); return; }
+    if (section === 'snake') { setView('snake', 'Snake', {skipHistory:true}); return; }
     if (section === 'chat') {
       const candidate = parts[1] || 'group';
       activeChat = candidate === 'notes' || candidate === 'group' || seedMembers.some(m => m.id === candidate) ? candidate : 'group';
@@ -270,14 +315,14 @@
       return;
     }
     if (section === 'memory-wall' || section === 'gallery') { setView('gallery', 'Memory wall', {skipHistory:true}); return; }
-    if (section === 'wall-of-shame' || section === 'shame') { setView('shame', 'Wall of Shame', {skipHistory:true}); return; }
     setView('home', 'Home', {skipHistory:true});
   }
 
   function setView(view, title, options = {}) {
+    if(currentView==='snake' && view!=='snake') stopSnakeLoop();
     currentView=view;
     document.querySelectorAll('.nav-item[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
-    $('topbarTitle').textContent=title || ({home:'Home',gallery:'Memory wall',shame:'Wall of Shame',brocode:'The Bro Code',chat:'Messages',profile:'Profile'}[view]||'Home');
+    $('topbarTitle').textContent=title || ({home:'Home',gallery:'Memory wall',brocode:'The Bro Code',snake:'Snake',chat:'Messages',profile:'Profile'}[view]||'Home');
     if (!options.skipHistory) writeRouteState('push');
     renderView();
     if(view==='chat' && isLive) setupRealtime();
@@ -287,8 +332,8 @@
   function renderView() {
     if(currentView==='home') renderHome();
     else if(currentView==='gallery') renderGallery();
-    else if(currentView==='shame') renderWall();
     else if(currentView==='brocode') renderBroCode();
+    else if(currentView==='snake') renderSnakeGame();
     else if(currentView==='chat') renderChat();
     else if(currentView==='profile') renderProfile(profileTarget || currentMember.id);
   }
@@ -421,10 +466,84 @@
     </article>`;
   }
 
+  const IMAGE_FILTERS = {
+    standard:'none', vivid:'saturate(1.28) contrast(1.08)', monochrome:'grayscale(1) contrast(1.14)',
+    warm:'sepia(.22) saturate(1.18) brightness(1.06)', cool:'hue-rotate(190deg) saturate(1.14) contrast(1.08)'
+  };
+  function cropEditorMarkup(kind) {
+    return `<section id="cropEditor" class="crop-editor hidden" aria-label="Image crop controls">
+      <div class="crop-editor-heading"><b>Crop Image</b><small>${kind==='avatar'?'Square profile picture':'Post image · 4:3'}</small></div>
+      <div id="cropStage" class="crop-stage ${kind==='avatar'?'crop-stage-square':'crop-stage-post'}"><img id="cropPreviewImage" alt="Crop preview"></div>
+      <div class="crop-slider-grid">
+        <label>Zoom <input id="cropZoom" type="range" min="1" max="3" step="0.01" value="1"></label>
+        <label>Horizontal <input id="cropPanX" type="range" min="0" max="100" value="50"></label>
+        <label>Vertical <input id="cropPanY" type="range" min="0" max="100" value="50"></label>
+      </div>
+      ${kind==='post'?`<div class="crop-filter-area"><span>POST FILTERS</span><div class="crop-filter-buttons">${[['standard','Standard'],['vivid','Vivid'],['monochrome','Monochrome'],['warm','Warm'],['cool','Cool']].map(([key,label])=>`<button type="button" class="crop-filter-button ${key==='standard'?'active':''}" data-crop-filter="${key}">${label}</button>`).join('')}</div></div>`:''}
+    </section>`;
+  }
+  function hideCropEditor(){if(cropEditorState?.objectUrl)URL.revokeObjectURL(cropEditorState.objectUrl);cropEditorState=null;$('cropEditor')?.classList.add('hidden');}
+  function setupCropEditor(file,kind) {
+    hideCropEditor();
+    const editor=$('cropEditor'),stage=$('cropStage'),preview=$('cropPreviewImage');
+    if(!editor||!stage||!preview)return;
+    const objectUrl=URL.createObjectURL(file),img=new Image();
+    cropEditorState={kind,file,img,objectUrl,zoom:1,panX:50,panY:50,filter:'standard',ready:null};
+    cropEditorState.ready=new Promise((resolve,reject)=>{
+      img.onload=()=>{preview.src=objectUrl;editor.classList.remove('hidden');updateCropPreview();resolve(true);};
+      img.onerror=()=>reject(new Error('This image could not be opened. Please choose another image.'));
+    });
+    img.src=objectUrl;
+    $('cropZoom').oninput=e=>{if(cropEditorState){cropEditorState.zoom=Number(e.target.value);updateCropPreview();}};
+    $('cropPanX').oninput=e=>{if(cropEditorState){cropEditorState.panX=Number(e.target.value);updateCropPreview();}};
+    $('cropPanY').oninput=e=>{if(cropEditorState){cropEditorState.panY=Number(e.target.value);updateCropPreview();}};
+    document.querySelectorAll('[data-crop-filter]').forEach(button=>button.onclick=()=>{
+      if(!cropEditorState||cropEditorState.kind!=='post')return;
+      cropEditorState.filter=button.dataset.cropFilter;
+      document.querySelectorAll('[data-crop-filter]').forEach(b=>b.classList.toggle('active',b===button));
+      updateCropPreview();
+    });
+  }
+  function updateCropPreview() {
+    if(!cropEditorState)return;
+    const stage=$('cropStage'),preview=$('cropPreviewImage');if(!stage||!preview)return;
+    const rect=stage.getBoundingClientRect();if(!rect.width||!rect.height||!cropEditorState.img.naturalWidth)return;
+    const state=cropEditorState;
+    const base=Math.max(rect.width/state.img.naturalWidth,rect.height/state.img.naturalHeight);
+    const scale=base*state.zoom,w=state.img.naturalWidth*scale,h=state.img.naturalHeight*scale;
+    const left=(rect.width-w)*(state.panX/100),top=(rect.height-h)*(state.panY/100);
+    preview.style.width=`${w}px`;preview.style.height=`${h}px`;preview.style.left=`${left}px`;preview.style.top=`${top}px`;
+    preview.style.filter=state.kind==='post'?IMAGE_FILTERS[state.filter]:'none';
+    state.metrics={width:rect.width,height:rect.height,scale,left,top};
+  }
+  async function createCroppedImageBlob() {
+    if(!cropEditorState)return null;
+    const state=cropEditorState;await state.ready;
+    updateCropPreview();
+    const m=state.metrics;if(!m)throw new Error('Crop preview is not ready.');
+    const sx=Math.max(0,-m.left/m.scale),sy=Math.max(0,-m.top/m.scale);
+    const sw=Math.min(state.img.naturalWidth-sx,m.width/m.scale),sh=Math.min(state.img.naturalHeight-sy,m.height/m.scale);
+    const canvas=document.createElement('canvas');canvas.width=state.kind==='avatar'?900:1200;canvas.height=state.kind==='avatar'?900:900;
+    const ctx=canvas.getContext('2d');ctx.filter=state.kind==='post'?IMAGE_FILTERS[state.filter]:'none';
+    ctx.drawImage(state.img,sx,sy,sw,sh,0,0,canvas.width,canvas.height);
+    return await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('Could not create the cropped image.')),'image/jpeg',.9));
+  }
+
   async function openPostComposer() {
-    showModal('Create a post', `<form id="postForm" class="edit-form"><label>What is happening?<textarea id="postBody" maxlength="1200" placeholder="Say something iconic…"></textarea></label><label class="file-drop">＋ Add a photo (optional)<input id="postPhoto" type="file" accept="image/*"></label><div id="postPhotoName" class="bio-count"></div><div class="bio-count">Friendly reminder: post only photos everyone is okay sharing.</div><div class="modal-actions"><button type="button" class="button button-quiet" data-close-modal>Cancel</button><button class="button button-primary" type="submit">POST IT ↗</button></div></form>`);
-    $('postPhoto').addEventListener('change',e=>{$('postPhotoName').textContent=e.target.files[0]?.name||'';});
-    $('postForm').addEventListener('submit',async e=>{e.preventDefault();const body=$('postBody').value.trim();const file=$('postPhoto').files[0];if(!body&&!file){toast('Add some text or a photo first.');return;}let photo_url=null,image_key=null;if(file){try{const stored=await storePhoto(file);photo_url=stored.url;image_key=stored.key;}catch(err){toast(err.message);return;}}posts.unshift({id:'local-'+Date.now(),author_id:currentMember.id,body,photo_url,image_key,created_at:new Date().toISOString(),likes:0,comments:0,reposts:0});saveLocalState();closeModal();renderHome();toast('Post published. The group has been notified (in spirit).');});
+    showModal('Create a post', `<form id="postForm" class="edit-form"><label>What is happening?<textarea id="postBody" maxlength="1200" placeholder="Say something iconic…"></textarea></label><label class="file-drop">＋ Add a photo (optional)<input id="postPhoto" type="file" accept="image/*"></label><div id="postPhotoName" class="bio-count"></div>${cropEditorMarkup('post')}<div class="bio-count">Filters apply to post photos only.</div><div class="modal-actions"><button type="button" class="button button-quiet" data-close-modal>Cancel</button><button class="button button-primary" type="submit">POST IT ↗</button></div></form>`);
+    $('postPhoto').addEventListener('change',e=>{
+      const file=e.target.files[0];$('postPhotoName').textContent=file?.name||'';
+      if(file)setupCropEditor(file,'post');else hideCropEditor();
+    });
+    $('postForm').addEventListener('submit',async e=>{
+      e.preventDefault();
+      const body=$('postBody').value.trim();const file=$('postPhoto').files[0];
+      if(!body&&!file){toast('Add some text or a photo first.');return;}
+      let photo_url=null,image_key=null;
+      if(file){try{const cropped=await createCroppedImageBlob();const stored=await storePhoto(cropped||file);photo_url=stored.url;image_key=stored.key;}catch(err){toast(err.message);return;}}
+      posts.unshift({id:'local-'+Date.now(),author_id:currentMember.id,body,photo_url,image_key,created_at:new Date().toISOString(),likes:0,comments:0,reposts:0});
+      saveLocalState();closeModal();renderHome();toast('Post published.');
+    });
   }
 
   function renderProfile(memberId) {
@@ -445,11 +564,18 @@
   }
 
   function openEditProfile(m) {
-    showModal('Edit your profile',`<form id="profileForm" class="edit-form"><label>Display name<input id="editDisplayName" maxlength="40" value="${escapeHtml(m.display_name)}" required></label><label>Username<input id="editUsername" maxlength="24" value="${escapeHtml(m.username)}" required></label><label>Bio<textarea id="editBio" maxlength="167" placeholder="Your tiny corner of the internet…">${escapeHtml(m.bio||'')}</textarea></label><div class="bio-count"><span id="bioCount">${(m.bio||'').length}</span> / 167 characters</div><label class="file-drop">＋ Change profile picture<input id="avatarFile" type="file" accept="image/*"></label><div id="avatarFileName" class="bio-count"></div><div class="modal-actions"><button type="button" class="button button-quiet" data-close-modal>Cancel</button><button type="submit" class="button button-primary">SAVE PROFILE</button></div></form>`);
-    $('editBio').addEventListener('input',()=>{$('bioCount').textContent=$('editBio').value.length;}); $('avatarFile').addEventListener('change',e=>{$('avatarFileName').textContent=e.target.files[0]?.name||'';});
-    $('profileForm').addEventListener('submit',async e=>{e.preventDefault();const updates={display_name:$('editDisplayName').value.trim(),username:$('editUsername').value.trim().replace(/^@/,''),bio:$('editBio').value.trim()};if(updates.bio.length>167){toast('Bio must be 167 characters or fewer.');return;}const file=$('avatarFile').files[0];if(file){try{const stored=await storePhoto(file);updates.avatar_key=stored.key;updates.avatar_url=stored.url;}catch(err){toast(err.message);return;}}
+    showModal('Edit your profile',`<form id="profileForm" class="edit-form"><label>Display name<input id="editDisplayName" maxlength="40" value="${escapeHtml(m.display_name)}" required></label><label>Username<input id="editUsername" maxlength="24" value="${escapeHtml(m.username)}" required></label><label>Bio<textarea id="editBio" maxlength="167" placeholder="Your tiny corner of the internet…">${escapeHtml(m.bio||'')}</textarea></label><div class="bio-count"><span id="bioCount">${(m.bio||'').length}</span> / 167 characters</div><label class="file-drop">＋ Change profile picture<input id="avatarFile" type="file" accept="image/*"></label><div id="avatarFileName" class="bio-count"></div>${cropEditorMarkup('avatar')}<div class="modal-actions"><button type="button" class="button button-quiet" data-close-modal>Cancel</button><button type="submit" class="button button-primary">SAVE PROFILE</button></div></form>`);
+    $('editBio').addEventListener('input',()=>{$('bioCount').textContent=$('editBio').value.length;});
+    $('avatarFile').addEventListener('change',e=>{const file=e.target.files[0];$('avatarFileName').textContent=file?.name||'';if(file)setupCropEditor(file,'avatar');else hideCropEditor();});
+    $('profileForm').addEventListener('submit',async e=>{
+      e.preventDefault();
+      const updates={display_name:$('editDisplayName').value.trim(),username:$('editUsername').value.trim().replace(/^@/,''),bio:$('editBio').value.trim()};
+      if(updates.bio.length>167){toast('Bio must be 167 characters or fewer.');return;}
+      const file=$('avatarFile').files[0];
+      if(file){try{const cropped=await createCroppedImageBlob();const stored=await storePhoto(cropped||file);updates.avatar_key=stored.key;updates.avatar_url=stored.url;}catch(err){toast(err.message);return;}}
       Object.assign(m,updates);Object.assign(currentMember,updates);
-      saveLocalState();closeModal();showApp();setView('profile','Profile');toast('Profile updated. Looking official.');});
+      saveLocalState();closeModal();showApp();setView('profile','Profile');toast('Profile updated. Looking official.');
+    });
   }
 
   function renderGallery() {
@@ -498,42 +624,66 @@
     });
   }
 
-  async function renderWall() {
-    if(isLive && !wallRound) await loadWall();
-    if(!wallRound) wallRound={id:'demo-round',selected_member_id:'maya',is_active:true};
-    const target=getMember(wallRound.selected_member_id);
-    const visible=wallSubmissions.filter(s=>s.approved || String(s.uploader_id)===String(currentMember.id) || String(target.id)===String(currentMember.id));
-    $('viewRoot').innerHTML=`<div class="eyebrow">A VERY SERIOUS INSTITUTION</div><h1 class="page-title">The Wall of Shame.</h1><p class="page-subtitle">A rotating spotlight for lovingly documented group lore.</p>
-      <section class="shame-feature"><div><div class="shame-feature-label">CURRENTLY IN THE SPOTLIGHT ✳</div><h2 class="shame-feature-name">${escapeHtml(target.display_name)}</h2><div class="shame-feature-copy">The group has selected today's main character. Add a funny, friendly memory below. The featured member gets final say before a submission appears. This wall is public, so get consent before uploading.</div></div>${avatar(target)}</section>
-      <div class="shame-note">Friendly rules: keep it kind, get consent, and let the featured person approve or remove anything posted about them. No private, sensitive, or genuinely humiliating material.</div>
-      <div class="section-top"><div><h2 class="section-heading">Evidence archive</h2><p class="page-subtitle">${visible.length} approved / pending contribution(s)</p></div><button class="button button-primary" id="addShameButton">＋ Add a photo</button></div>
-      <div class="shame-submissions">${visible.length?visible.map(s=>`<article class="shame-item">${s.url?`<img src="${escapeHtml(s.url)}" alt="Wall of Shame contribution">`:`<div class="gallery-tile"><span>▧</span></div>`}<div class="shame-item-copy"><b>${escapeHtml(getMember(s.uploader_id).display_name)} added this</b><p>${escapeHtml(s.caption||'A moment for the archives.')}${s.approved?'':' · Awaiting approval'}</p><div class="shame-item-controls">${!s.approved&&String(target.id)===String(currentMember.id)?`<button class="button button-secondary" data-approve-shame="${escapeHtml(s.id)}">Approve</button>`:''}${String(s.uploader_id)===String(currentMember.id)||String(target.id)===String(currentMember.id)?`<button class="button button-quiet" data-delete-shame="${escapeHtml(s.id)}">Remove</button>`:''}</div></div></article>`).join(''):'<div class="empty-state" style="grid-column:1/-1"><b>The evidence cupboard is empty.</b>Someone is about to change that.</div>'}</div>
-      <div class="section-top"><div><h2 class="section-heading">Change the spotlight</h2><p class="page-subtitle">Rotate to another member when the group is ready.</p></div><button class="button button-secondary" id="shuffleSpotlight">↻ Pick someone else</button></div>`;
-    $('addShameButton').addEventListener('click',openShameUpload);
-    $('shuffleSpotlight').addEventListener('click',rotateWallTarget);
+  function renderSnakeGame() {
+    stopSnakeLoop();
+    $('viewRoot').innerHTML=`<section class="snake-page"><div class="snake-heading-row"><div><div class="eyebrow">ARCADE</div><h1 class="page-title">Snake.</h1><p class="page-subtitle">Eat, grow, and try not to run into yourself.</p></div><div class="snake-score-card"><span>SCORE</span><b id="snakeScore">0</b></div></div><div class="snake-game-card"><canvas id="snakeCanvas" width="420" height="300" aria-label="Snake game board"></canvas><div class="snake-game-overlay" id="snakeOverlay"><b>Ready?</b><span>Use arrow keys or WASD.</span></div></div><div class="snake-controls-row"><button class="button button-primary" id="snakeStart">START GAME</button><button class="button button-secondary" id="snakePause" disabled>PAUSE</button><button class="button button-quiet" id="snakeRestart">RESTART</button><div class="snake-best">BEST <b id="snakeBest">0</b></div></div><div class="snake-mobile-controls"><button data-snake-dir="up" aria-label="Up">↑</button><div><button data-snake-dir="left" aria-label="Left">←</button><button data-snake-dir="down" aria-label="Down">↓</button><button data-snake-dir="right" aria-label="Right">→</button></div></div></section>`;
+    const canvas=$('snakeCanvas'),ctx=canvas.getContext('2d');
+    snakeGameState={canvas,ctx,cols:21,rows:15,cell:20,snake:[{x:6,y:7},{x:5,y:7},{x:4,y:7}],direction:{x:1,y:0},nextDirection:{x:1,y:0},food:{x:14,y:7},score:0,running:false,over:false};
+    $('snakeBest').textContent=String(getSnakeBest());
+    drawSnakeGame();
+    $('snakeStart').addEventListener('click',startSnakeLoop);
+    $('snakePause').addEventListener('click',()=>{if(!snakeGameState)return;if(snakeGameState.running){stopSnakeLoop();$('snakePause').textContent='RESUME';}else startSnakeLoop();});
+    $('snakeRestart').addEventListener('click',resetSnakeGame);
+    document.querySelectorAll('[data-snake-dir]').forEach(button=>button.addEventListener('click',()=>setSnakeDirection(button.dataset.snakeDir)));
   }
+  function getSnakeBest(){try{return Number(localStorage.getItem('sexysix-snake-best')||0);}catch{return 0;}}
+  function setSnakeBest(value){try{localStorage.setItem('sexysix-snake-best',String(value));}catch{}}
+  function drawSnakeGame(){
+    const g=snakeGameState;if(!g)return;const {ctx,cols,rows,cell}=g;
+    ctx.clearRect(0,0,g.canvas.width,g.canvas.height);ctx.fillStyle='#1A1A2E';ctx.fillRect(0,0,g.canvas.width,g.canvas.height);
+    ctx.strokeStyle='rgba(249,249,249,.055)';ctx.lineWidth=1;
+    for(let x=0;x<=cols;x++){ctx.beginPath();ctx.moveTo(x*cell,0);ctx.lineTo(x*cell,rows*cell);ctx.stroke();}
+    for(let y=0;y<=rows;y++){ctx.beginPath();ctx.moveTo(0,y*cell);ctx.lineTo(cols*cell,y*cell);ctx.stroke();}
+    ctx.fillStyle='#E94560';ctx.beginPath();ctx.roundRect(g.food.x*cell+4,g.food.y*cell+4,cell-8,cell-8,6);ctx.fill();
+    g.snake.forEach((part,i)=>{ctx.fillStyle=i===0?'#F9F9F9':'#0F3460';ctx.strokeStyle=i===0?'#E94560':'rgba(249,249,249,.55)';ctx.lineWidth=i===0?2:1;ctx.beginPath();ctx.roundRect(part.x*cell+1.5,part.y*cell+1.5,cell-3,cell-3,5);ctx.fill();ctx.stroke();});
+    $('snakeScore').textContent=String(g.score);
+  }
+  function setSnakeDirection(direction){
+    const g=snakeGameState;if(!g)return;const dirs={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};const next=dirs[direction];if(!next)return;
+    if(next.x===-g.direction.x&&next.y===-g.direction.y)return;g.nextDirection=next;
+  }
+  function placeSnakeFood(g){let candidate;do{candidate={x:Math.floor(Math.random()*g.cols),y:Math.floor(Math.random()*g.rows)};}while(g.snake.some(p=>p.x===candidate.x&&p.y===candidate.y));g.food=candidate;}
+  function snakeTick(){
+    const g=snakeGameState;if(!g||!g.running)return;g.direction=g.nextDirection;const head={x:g.snake[0].x+g.direction.x,y:g.snake[0].y+g.direction.y};
+    const ate=head.x===g.food.x&&head.y===g.food.y;const body=ate?g.snake:g.snake.slice(0,-1);
+    if(head.x<0||head.y<0||head.x>=g.cols||head.y>=g.rows||body.some(p=>p.x===head.x&&p.y===head.y)){endSnakeGame();return;}
+    g.snake.unshift(head);if(ate){g.score+=10;placeSnakeFood(g);if(g.score>getSnakeBest()){setSnakeBest(g.score);$('snakeBest').textContent=String(g.score);}}else g.snake.pop();drawSnakeGame();
+  }
+  function startSnakeLoop(){const g=snakeGameState;if(!g||g.running)return;if(g.over)resetSnakeGame();g.running=true;$('snakeOverlay')?.classList.add('hidden');$('snakeStart').disabled=true;$('snakePause').disabled=false;$('snakePause').textContent='PAUSE';snakeInterval=window.setInterval(snakeTick,115);}
+  function stopSnakeLoop(){if(snakeInterval){clearInterval(snakeInterval);snakeInterval=null;}if(snakeGameState)snakeGameState.running=false;}
+  function endSnakeGame(){const g=snakeGameState;if(!g)return;stopSnakeLoop();g.over=true;$('snakeOverlay').innerHTML=`<b>Game Over</b><span>You scored ${g.score}. Press Restart to go again.</span>`;$('snakeOverlay').classList.remove('hidden');$('snakeStart').disabled=false;$('snakeStart').textContent='PLAY AGAIN';$('snakePause').disabled=true;}
+  function resetSnakeGame(){const g=snakeGameState;if(!g)return;stopSnakeLoop();g.snake=[{x:6,y:7},{x:5,y:7},{x:4,y:7}];g.direction={x:1,y:0};g.nextDirection={x:1,y:0};g.score=0;g.over=false;placeSnakeFood(g);$('snakeOverlay').innerHTML='<b>Ready?</b><span>Use arrow keys or WASD.</span>';$('snakeOverlay').classList.remove('hidden');$('snakeStart').disabled=false;$('snakeStart').textContent='START GAME';$('snakePause').disabled=true;$('snakePause').textContent='PAUSE';drawSnakeGame();}
 
-  function openShameUpload() {
-    if(String(wallRound.selected_member_id)===String(currentMember.id)){toast('You are in the spotlight. Someone else can add a photo for this round.');return;}
-    showModal('Add to the Wall of Shame',`<form id="shameForm" class="edit-form"><label class="file-drop">＋ Choose a photo<input id="shameFile" type="file" accept="image/*" required></label><div id="shameFileName" class="bio-count"></div><label>Context / caption<input id="shameCaption" maxlength="140" placeholder="The context makes it 10x funnier…"></label><div class="bio-count">This stays pending until ${escapeHtml(getMember(wallRound.selected_member_id).display_name)} approves it. Only submit a photo they are comfortable sharing publicly.</div><div class="modal-actions"><button type="button" class="button button-quiet" data-close-modal>Cancel</button><button type="submit" class="button button-primary">SEND FOR APPROVAL</button></div></form>`);
-    $('shameFile').addEventListener('change',e=>{$('shameFileName').textContent=e.target.files[0]?.name||'';});
-    $('shameForm').addEventListener('submit',async e=>{e.preventDefault();const f=$('shameFile').files[0];try{const stored=await storePhoto(f);wallSubmissions.push({id:'ws-'+Date.now(),uploader_id:currentMember.id,image_key:stored.key,url:stored.url,caption:$('shameCaption').value.trim(),approved:false});}catch(err){toast(err.message);return;}saveLocalState();closeModal();renderWall();toast('Sent for the featured member’s approval.');});
-  }
-
-  async function rotateWallTarget() {
-    const choices=members.filter(m=>String(m.id)!==String(wallRound.selected_member_id));const next=choices[Math.floor(Math.random()*choices.length)];
-    if(isLive){const {error}=await db.from('wall_rounds').update({is_active:false,ended_at:new Date().toISOString()}).eq('id',wallRound.id);if(error){toast('Could not close current round.');return;}const {data,error:err}=await db.from('wall_rounds').insert({selected_member_id:next.id,created_by:currentMember.id,is_active:true}).select().single();if(err){toast('Could not start a new round: '+err.message);return;}wallRound=data;wallSubmissions=[];}else{wallRound={id:'demo-'+Date.now(),selected_member_id:next.id,is_active:true};wallSubmissions=[];}
-    saveLocalState();renderWall();toast(`${next.display_name} is now in the spotlight. ✳`);
-  }
+  function dmConversationKey(a,b){return `dm:${[String(a),String(b)].sort().join(':')}`;}
 
   function renderChat() {
+    markChatNotificationsRead(activeChat);
     const isGroup=activeChat==='group';
     const isNotes=activeChat==='notes';
     const target=isGroup?null:(isNotes?currentMember:getMember(activeChat));
     const contacts=members.filter(m=>String(m.id)!==String(currentMember.id)).map(m=>
       `<button class="chat-list-person ${activeChat===m.id?'active':''}" data-chat="${escapeHtml(m.id)}">${avatar(m)}<span><b>${escapeHtml(m.display_name)}</b><small>Direct Message</small></span></button>`
     ).join('');
-    const chatStorageKey=isNotes?`notes:${currentMember.id}`:activeChat;
+    const chatStorageKey=isNotes?`notes:${currentMember.id}`:(isGroup?'group':dmConversationKey(currentMember.id,activeChat));
+    if(!isNotes&&!isGroup&&!chatMessages[chatStorageKey]){
+      const legacyA=Array.isArray(chatMessages[String(currentMember.id)])?chatMessages[String(currentMember.id)]:[];
+      const legacyB=Array.isArray(chatMessages[String(activeChat)])?chatMessages[String(activeChat)]:[];
+      if(legacyA.length||legacyB.length){
+        const seen=new Set();chatMessages[chatStorageKey]=[...legacyA,...legacyB].filter(m=>{const key=String(m.id||`${m.sender_id}-${m.created_at}-${m.body}`);if(seen.has(key))return false;seen.add(key);return true;}).sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+        delete chatMessages[String(currentMember.id)];delete chatMessages[String(activeChat)];
+        saveLocalState();
+      }
+    }
     const msgs=chatMessages[chatStorageKey] || (isGroup?sampleMessages.group:[]);
     const groupNames=members.map(m=>m.display_name).join(' · ');
     $('viewRoot').innerHTML=`<h1 class="page-title">Messages</h1><div class="chat-layout"><aside class="chat-list-panel"><div class="chat-list-title">CHATS</div>
@@ -586,8 +736,9 @@
   async function sendMessage(e) {
     e.preventDefault();
     const text=titleCaseWords($('chatInput').value.trim());if(!text&&!selectedGif)return;
-    if(isLive){const payload={sender_id:currentMember.id,is_group:activeChat==='group',recipient_id:activeChat==='group'?null:activeChat,body:text||null,gif_url:selectedGif||null};const {error}=await db.from('messages').insert(payload);if(error){toast('Message failed: '+error.message);return;}await loadMessages();}else{const storageKey=activeChat==='notes'?`notes:${currentMember.id}`:activeChat;const list=chatMessages[storageKey]||(chatMessages[storageKey]=activeChat==='group'?[...sampleMessages.group]:[]);list.push({id:'local-'+Date.now(),sender_id:currentMember.id,body:text,gif_url:selectedGif,created_at:new Date().toISOString()});}
-    saveLocalState();selectedGif=null;$('chatInput').value='';$('emojiPanel').classList.add('hidden');$('gifPanel').classList.add('hidden');renderChat();
+    const message={id:'local-'+Date.now(),sender_id:currentMember.id,body:text,gif_url:selectedGif,created_at:new Date().toISOString()};
+    if(isLive){const payload={sender_id:currentMember.id,is_group:activeChat==='group',recipient_id:activeChat==='group'?null:activeChat,body:text||null,gif_url:selectedGif||null};const {error}=await db.from('messages').insert(payload);if(error){toast('Message failed: '+error.message);return;}await loadMessages();}else{const storageKey=activeChat==='notes'?`notes:${currentMember.id}`:(activeChat==='group'?'group':dmConversationKey(currentMember.id,activeChat));const list=chatMessages[storageKey]||(chatMessages[storageKey]=activeChat==='group'?[...sampleMessages.group]:[]);list.push(message);}
+    addMessageNotifications(activeChat,message);saveLocalState();selectedGif=null;$('chatInput').value='';$('emojiPanel').classList.add('hidden');$('gifPanel').classList.add('hidden');renderChat();
   }
 
   function togglePanel(id){const other=id==='emojiPanel'?'gifPanel':'emojiPanel';$(other).classList.add('hidden');$(id).classList.toggle('hidden');}
@@ -641,12 +792,6 @@
     if(!isLive)return;const {data,error}=await db.from('gallery_photos').select('*').order('created_at',{ascending:false});if(error){toast(error.message);return;}
     galleryPhotos=await Promise.all((data||[]).map(async p=>{const {data:signed}=await db.storage.from('sexysix-private').createSignedUrl(p.photo_path,60*60*24);return {...p,url:signed?.signedUrl||''};}));
   }
-  async function loadWall(){
-    if(!isLive)return;const {data:round,error}=await db.from('wall_rounds').select('*').eq('is_active',true).order('created_at',{ascending:false}).limit(1).maybeSingle();if(error){toast(error.message);return;}
-    if(!round){const next=members[Math.floor(Math.random()*members.length)];const {data,error:insErr}=await db.from('wall_rounds').insert({selected_member_id:next.id,created_by:currentMember.id,is_active:true}).select().single();if(insErr){toast(insErr.message);return;}wallRound=data;}else wallRound=round;
-    const {data:subs,error:subErr}=await db.from('wall_submissions').select('*').eq('round_id',wallRound.id).order('created_at',{ascending:false});if(subErr){toast(subErr.message);return;}
-    wallSubmissions=await Promise.all((subs||[]).map(async s=>{const {data:signed}=await db.storage.from('sexysix-private').createSignedUrl(s.photo_path,60*60*24);return {...s,url:signed?.signedUrl||''};}));
-  }
   async function loadMessages(){
     if(!isLive)return;let query=db.from('messages').select('*').order('created_at',{ascending:true}).limit(150);
     if(activeChat==='group')query=query.eq('is_group',true);else query=query.eq('is_group',false).or(`and(sender_id.eq.${currentMember.id},recipient_id.eq.${activeChat}),and(sender_id.eq.${activeChat},recipient_id.eq.${currentMember.id})`);
@@ -675,7 +820,9 @@
         profileTarget=currentMember.id;profileTab='posted';setView('profile','My profile');return;
       }
       if (event.target.closest('#signOutButton')) { signOut(); return; }
-      if (event.target.closest('#notificationsButton')) { toast('You are all caught up. For now.'); return; }
+      if (event.target.closest('#notificationsButton')) { openNotifications(); return; }
+      const notification=event.target.closest('[data-open-notification]');
+      if(notification){const item=messageNotifications.find(n=>String(n.id)===String(notification.dataset.openNotification));if(item){const chatId=item.chat_id;markChatNotificationsRead(chatId);closeModal();activeChat=chatId;setView('chat',chatId==='group'?'Group Chat':'Messages');}return;}
 
       const dm = event.target.closest('[data-dm]');
       if (dm) { const id=dm.dataset.dm;if(String(id)===String(currentMember.id)){profileTarget=id;profileTab='posted';setView('profile','My profile');}else openChat(id);return; }
@@ -693,10 +840,6 @@
       if (comment) { await openComments(comment.dataset.comments);return; }
       const repost = event.target.closest('[data-repost]');
       if (repost) { await handleRepost(repost.dataset.repost);return; }
-      const approve = event.target.closest('[data-approve-shame]');
-      if (approve) { const item=wallSubmissions.find(x=>String(x.id)===String(approve.dataset.approveShame));if(item){item.approved=true;saveLocalState();renderWall();toast('Approved. The evidence is now official.');}return; }
-      const remove = event.target.closest('[data-delete-shame]');
-      if (remove) { wallSubmissions=wallSubmissions.filter(x=>String(x.id)!==String(remove.dataset.deleteShame));saveLocalState();renderWall();toast('Contribution removed.');return; }
       const galleryPhoto = event.target.closest('[data-gallery-photo]');
       if (galleryPhoto) { showModal('A six memory',`<img class="lightbox-photo" src="${escapeHtml(galleryPhoto.dataset.galleryPhoto)}" alt="Shared memory"><p class="lightbox-caption">THE SIX · MEMORY WALL</p>`);return; }
       const emoji = event.target.closest('[data-emoji]');
@@ -707,7 +850,10 @@
       if (postMenu) { const id=postMenu.dataset.postMenu;const post=posts.find(p=>String(p.id)===String(id));if(post&&String(post.author_id)===String(currentMember.id)&&window.confirm('Delete this post?')){posts=posts.filter(p=>String(p.id)!==String(id));saveLocalState();renderView();toast('Post deleted.');}return; }
     });
 
-    document.addEventListener('keydown', event => { if(event.key==='Escape' && $('modalRoot').innerHTML)closeModal(); });
+    document.addEventListener('keydown', event => {
+      if(event.key==='Escape' && $('modalRoot').innerHTML){closeModal();return;}
+      if(currentView==='snake' && snakeGameState){const map={ArrowUp:'up',w:'up',ArrowDown:'down',s:'down',ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right'};const dir=map[event.key];if(dir){event.preventDefault();setSnakeDirection(dir);}}
+    });
     window.addEventListener('popstate',()=>{ if(currentMember) applyRouteFromLocation(); });
     window.addEventListener('storage',event=>{if(event.key===PRESENCE_KEY){readPresenceMap();refreshPresenceMarkers();}});
     document.addEventListener('visibilitychange',()=>{if(currentMember)pulsePresence();});

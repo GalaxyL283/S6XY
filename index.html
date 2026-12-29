@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#1A1A2E" />
   <meta name="description" content="SEXYSIX — the six-person group space." />
   <title>SEXY SIX</title>
-  <link rel="icon" type="image/png" href="./sexysix-logo.png" />
+  <link rel="icon" type="image/png" href="./sexysix-favicon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -62,7 +62,7 @@
         <nav class="primary-nav" aria-label="Main navigation">
           <button class="nav-item active" data-view="home"><span class="nav-icon">⌂</span> Home</button>
           <button class="nav-item" data-view="gallery"><span class="nav-icon">▦</span> Memory wall <span class="nav-count">38</span></button>
-          <button class="nav-item" data-view="shame"><span class="nav-icon">✳</span> Wall of Shame</button>
+          <button class="nav-item" data-view="snake"><span class="nav-icon">🐍</span> Snake</button>
           <button class="nav-item" data-view="brocode"><span class="nav-icon">⌘</span> The Bro Code</button>
           <button class="nav-item" id="messagesToggle" aria-expanded="false"><span class="nav-icon">▤</span> Messages <span class="nav-chevron">⌄</span></button>
           <div id="messageDropdown" class="message-dropdown collapsed">
@@ -87,7 +87,7 @@
           <div class="topbar-page"><span id="topbarTitle">Home</span></div>
           <div class="topbar-actions">
             <div class="signed-in-label"><span>SIGNED IN AS</span><b id="topbarMemberLabel">Anirudh</b></div>
-            <button class="icon-button" id="notificationsButton" aria-label="Notifications" title="Notifications">♧<span class="notification-dot"></span></button>
+            <button class="icon-button notifications-button" id="notificationsButton" aria-label="Notifications" title="Message notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="notificationBadge" class="notification-badge hidden">0</span></button>
             <button class="topbar-avatar" id="topbarAvatar" aria-label="My profile">AN</button>
             <button class="signout-button" id="signOutButton">SIGN OUT</button>
           </div>
