@@ -49,6 +49,7 @@
   let selectedGif = null;
   let realtimeChannel = null;
   let activeTicker = null;
+  let istClockTimer = null;
   let lastActivityTick = Date.now();
   let pendingImage = null;
 
@@ -168,6 +169,7 @@
     removeSessionValue(SESSION_KEY);
     if(activeTicker){clearInterval(activeTicker);activeTicker=null;}
     currentMember=null;
+    window.history.replaceState({},'',window.location.pathname+window.location.search);
     showEntry(previous);
   }
 
@@ -184,10 +186,52 @@
     railRoster.innerHTML=members.map(m=>`<button class="rail-person" data-profile="${escapeHtml(m.id)}" title="Open ${escapeHtml(m.display_name)} profile">${avatar(m)}<span class="rail-person-copy"><b>${escapeHtml(m.display_name)}</b><small>@${escapeHtml(m.username)}</small></span><i class="online-dot"></i></button>`).join('');
   }
 
-  function setView(view, title) {
+  function currentRouteHash() {
+    if (currentView === 'profile') return `#/profile/${encodeURIComponent(profileTarget || currentMember?.id || 'anirudh')}/${profileTab || 'posted'}`;
+    if (currentView === 'chat') return `#/chat/${encodeURIComponent(activeChat || 'group')}`;
+    if (currentView === 'gallery') return '#/memory-wall';
+    if (currentView === 'shame') return '#/wall-of-shame';
+    return '#/home';
+  }
+
+  function writeRouteState(mode = 'push') {
+    const nextHash = currentRouteHash();
+    if (window.location.hash === nextHash) return;
+    const state = { sexysix: true, view: currentView, profileTarget, profileTab, activeChat };
+    if (mode === 'replace') window.history.replaceState(state, '', nextHash);
+    else window.history.pushState(state, '', nextHash);
+  }
+
+  function applyRouteFromLocation() {
+    const parts = decodeURIComponent((window.location.hash || '').replace(/^#\/?/, '')).split('/').filter(Boolean);
+    const section = parts[0] || 'home';
+    if (section === 'profile') {
+      const candidate = parts[1] || currentMember.id;
+      profileTarget = seedMembers.some(m => m.id === candidate) ? candidate : currentMember.id;
+      profileTab = parts[2] === 'reposted' ? 'reposted' : 'posted';
+      setView('profile', getMember(profileTarget).display_name, {skipHistory:true});
+      return;
+    }
+    if (section === 'chat') {
+      const candidate = parts[1] || 'group';
+      activeChat = candidate === 'group' || seedMembers.some(m => m.id === candidate) ? candidate : 'group';
+      if (activeChat === currentMember.id) {
+        profileTarget = currentMember.id;
+        profileTab = 'posted';
+        setView('profile', 'My profile', {skipHistory:true});
+      } else setView('chat', 'Messages', {skipHistory:true});
+      return;
+    }
+    if (section === 'memory-wall' || section === 'gallery') { setView('gallery', 'Memory wall', {skipHistory:true}); return; }
+    if (section === 'wall-of-shame' || section === 'shame') { setView('shame', 'Wall of Shame', {skipHistory:true}); return; }
+    setView('home', 'Home', {skipHistory:true});
+  }
+
+  function setView(view, title, options = {}) {
     currentView=view;
     document.querySelectorAll('.nav-item[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
     $('topbarTitle').textContent=title || ({home:'Home',gallery:'Memory wall',shame:'Wall of Shame',chat:'Messages',profile:'Profile'}[view]||'Home');
+    if (!options.skipHistory) writeRouteState('push');
     renderView();
     if(view==='chat' && isLive) setupRealtime();
     else if(realtimeChannel && isLive){db.removeChannel(realtimeChannel);realtimeChannel=null;}
@@ -211,19 +255,54 @@
       {id:'anirudh', name:'Anirudh', x:'53.5%', y:'67%'},
       {id:'rishit', name:'Rishit', x:'64.7%', y:'63.5%'}
     ];
+    const clockTicks = Array.from({length:60},(_,i)=>{
+      const angle=(i/60)*Math.PI*2;
+      const outer=109, inner=i%5===0?96:103;
+      const x1=130+Math.sin(angle)*inner, y1=130-Math.cos(angle)*inner;
+      const x2=130+Math.sin(angle)*outer, y2=130-Math.cos(angle)*outer;
+      return `<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="#D4DFE1" stroke-width="${i%5===0?2.8:1.2}" stroke-linecap="round" opacity="${i%5===0?'.95':'.65'}"/>`;
+    }).join('');
+    const clockNumerals = Array.from({length:12},(_,i)=>{
+      const n=i+1, angle=(n/12)*Math.PI*2, radius=81;
+      const x=130+Math.sin(angle)*radius, y=130-Math.cos(angle)*radius;
+      return `<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" text-anchor="middle" dominant-baseline="central" fill="#F5F7F6" font-family="Arial, sans-serif" font-size="17" font-weight="700">${n}</text>`;
+    }).join('');
     $('viewRoot').innerHTML=`
       <section class="home-hero home-hero-casual">
-        <h1 class="hero-title">SEXY SIX</h1>
+        <div class="home-hero-heading"><img class="home-logo-mark" src="./sexysix-favicon.svg" alt=""><h1 class="hero-title">SEXY SIX</h1></div>
         <div class="group-description">
           <span class="group-description-label">The Group Anthem</span>
           <a href="https://www.youtube.com/watch?v=rp-Ob1lPF9o" target="_blank" rel="noopener noreferrer">Listen on YouTube ↗</a>
         </div>
-        <figure class="group-photo-card">
-          <div class="group-photo-stage">
-            <img id="groupPhotoImage" class="group-photo-image" src="./sexysix-group-photo.webp" alt="The six SEXYSIX friends together" loading="eager" decoding="async" fetchpriority="high">
-            ${faceHotspots.map(f=>`<button type="button" class="face-hotspot face-${f.id}" style="left:${f.x};top:${f.y}" data-profile="${f.id}" title="Open ${f.name}'s profile" aria-label="Open ${f.name}'s profile"></button>`).join('')}
-          </div>
-        </figure>
+        <div class="home-showcase-row">
+          <figure class="group-photo-card">
+            <div class="group-photo-stage">
+              <img id="groupPhotoImage" class="group-photo-image" src="./sexysix-group-photo.webp" alt="The six SEXYSIX friends together" loading="eager" decoding="async" fetchpriority="high">
+              ${faceHotspots.map(f=>`<button type="button" class="face-hotspot face-${f.id}" style="left:${f.x};top:${f.y}" data-profile="${f.id}" title="Open ${f.name}'s profile" aria-label="Open ${f.name}'s profile"></button>`).join('')}
+            </div>
+          </figure>
+          <section class="ist-clock-card" aria-label="Current time in India Standard Time">
+            <div class="ist-clock-kicker">LOCAL TIME</div>
+            <svg class="ist-analog-clock" viewBox="0 0 260 260" role="img" aria-label="Analog clock showing India Standard Time">
+              <circle cx="130" cy="130" r="124" fill="#67797B" stroke="#D4DFE1" stroke-width="2"/>
+              <circle cx="130" cy="130" r="115" fill="#B6C4C7" stroke="#36494B" stroke-width="2"/>
+              <circle cx="130" cy="130" r="108" fill="#050807" stroke="#D4DFE1" stroke-width="1.5"/>
+              <circle cx="130" cy="130" r="103" fill="none" stroke="#67797B" stroke-width="1"/>
+              <g>${clockTicks}</g>
+              ${clockNumerals}
+              <text x="130" y="58" text-anchor="middle" fill="#D4DFE1" font-family="Arial,sans-serif" font-size="8" font-weight="700" letter-spacing="2">SEXYSIX</text>
+              <text x="130" y="193" text-anchor="middle" fill="#B6C4C7" font-family="Arial,sans-serif" font-size="8" font-weight="700" letter-spacing="1.6">IST</text>
+              <line id="istHourHand" x1="130" y1="136" x2="130" y2="91" stroke="#D4DFE1" stroke-width="7" stroke-linecap="round"/>
+              <line id="istMinuteHand" x1="130" y1="137" x2="130" y2="68" stroke="#B6C4C7" stroke-width="4.5" stroke-linecap="round"/>
+              <line id="istSecondHand" x1="130" y1="145" x2="130" y2="49" stroke="#D94C4C" stroke-width="1.8" stroke-linecap="round"/>
+              <circle cx="130" cy="130" r="8" fill="#D4DFE1" stroke="#67797B" stroke-width="2"/>
+              <circle cx="130" cy="130" r="3" fill="#D94C4C"/>
+            </svg>
+            <div class="ist-digital-time" id="istDigitalTime">--:--:--</div>
+            <div class="ist-clock-date" id="istClockDate">INDIA STANDARD TIME</div>
+            <div class="ist-clock-zone">UTC +05:30 · ASIA/KOLKATA</div>
+          </section>
+        </div>
       </section>
       <div class="section-top home-feed-heading"><div><h2 class="section-heading">Posts</h2></div><button class="button button-secondary" id="composePostButton">＋ New post</button></div>
       <div class="composer-card">${avatar(currentMember)}<button class="composer-trigger" id="composerTrigger">What's new?</button></div>
@@ -238,6 +317,30 @@
         stage.insertAdjacentHTML('beforeend','<div class="photo-error-note">Group photo not found. Keep <b>sexysix-group-photo.webp</b> beside index.html.</div>');
       }
     }, {once:true});
+    startISTClock();
+  }
+
+  function startISTClock() {
+    const update = () => {
+      const now = new Date();
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone:'Asia/Kolkata', hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'
+      }).formatToParts(now);
+      const value = key => Number(parts.find(part=>part.type===key)?.value || 0);
+      const hour=value('hour'), minute=value('minute'), second=value('second');
+      const hourAngle=((hour%12)+minute/60+second/3600)*30;
+      const minuteAngle=(minute+second/60)*6;
+      const secondAngle=second*6;
+      const hourHand=$('istHourHand'), minuteHand=$('istMinuteHand'), secondHand=$('istSecondHand');
+      if(hourHand) hourHand.setAttribute('transform',`rotate(${hourAngle} 130 130)`);
+      if(minuteHand) minuteHand.setAttribute('transform',`rotate(${minuteAngle} 130 130)`);
+      if(secondHand) secondHand.setAttribute('transform',`rotate(${secondAngle} 130 130)`);
+      const digital=$('istDigitalTime'), date=$('istClockDate');
+      if(digital) digital.textContent=new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true}).format(now);
+      if(date) date.textContent=new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',weekday:'short',day:'2-digit',month:'short',year:'numeric'}).format(now).toUpperCase();
+    };
+    update();
+    if(!istClockTimer) istClockTimer=window.setInterval(update,1000);
   }
 
   function renderPost(p) {
@@ -288,9 +391,10 @@
   }
 
   function renderGallery() {
-    const tiles=galleryPhotos.length?galleryPhotos.map(p=>`<button class="gallery-tile" data-gallery-photo="${escapeHtml(p.url)}"><img src="${escapeHtml(p.url)}" alt="Shared memory"><small>${escapeHtml(p.caption||'A SIX MEMORY')}</small></button>`).join(''):
-      Array.from({length:50},(_,i)=>`<div class="gallery-tile"><span>${['✳','♡','▧','☆','✦'][i%5]}</span><small>MEMORY SLOT ${String(i+1).padStart(2,'0')}</small></div>`).join('');
-    $('viewRoot').innerHTML=`<div class="eyebrow">THE CAMERA ROLL, BUT MAKE IT A MUSEUM</div><h1 class="page-title">Memory wall.</h1><p class="page-subtitle">Fifty-plus photos, six main characters, unlimited throwbacks.</p><div class="section-top"><div><h2 class="section-heading">The archive <span class="muted">· ${galleryPhotos.length||'50+'} memories</span></h2></div><button class="button button-primary" id="uploadGalleryButton">＋ Add photos</button></div><div class="gallery-grid">${tiles}</div>`;
+    const bundled=(Array.isArray(window.SEXYSIX_MEMORY_PHOTOS)?window.SEXYSIX_MEMORY_PHOTOS:[]).map((p,i)=>({url:p.src,caption:p.caption||`MEMORY ${String(i+1).padStart(2,'0')}`}));
+    const allPhotos=[...bundled,...galleryPhotos.map(p=>({url:p.url,caption:p.caption||'A SIX MEMORY'}))];
+    const tiles=allPhotos.map((p,i)=>`<button class="gallery-tile" data-gallery-photo="${escapeHtml(p.url)}" aria-label="Open memory ${i+1}"><img src="${escapeHtml(p.url)}" alt="Shared memory ${i+1}" loading="lazy" decoding="async"><small>${escapeHtml(p.caption)}</small></button>`).join('');
+    $('viewRoot').innerHTML=`<div class="eyebrow">THE SIX PHOTO ARCHIVE</div><h1 class="page-title">Memory wall.</h1><div class="section-top"><div><h2 class="section-heading">${allPhotos.length} photos</h2></div><button class="button button-primary" id="uploadGalleryButton">＋ Add photos</button></div><div class="gallery-grid">${tiles||'<div class="empty-state">No photos yet.</div>'}</div>`;
     $('uploadGalleryButton').addEventListener('click',openGalleryUpload);
   }
 
@@ -462,7 +566,7 @@
       const profile = event.target.closest('[data-profile]');
       if (profile) { profileTarget=profile.dataset.profile;profileTab='posted';setView('profile',getMember(profileTarget).display_name);return; }
       const tab = event.target.closest('[data-profile-tab]');
-      if (tab) { profileTab=tab.dataset.profileTab;renderProfile(profileTarget||currentMember.id);return; }
+      if (tab) { profileTab=tab.dataset.profileTab;writeRouteState('push');renderProfile(profileTarget||currentMember.id);return; }
       const like = event.target.closest('[data-like]');
       if (like) { await handleLike(like.dataset.like);return; }
       const comment = event.target.closest('[data-comments]');
@@ -484,6 +588,7 @@
     });
 
     document.addEventListener('keydown', event => { if(event.key==='Escape' && $('modalRoot').innerHTML)closeModal(); });
+    window.addEventListener('popstate',()=>{ if(currentMember) applyRouteFromLocation(); });
     $('entryForm').addEventListener('submit',event=>{
       event.preventDefault();
       const name=$('entryName').value;const password=$('entryPassword').value;
@@ -491,7 +596,7 @@
       if(password!==ENTRY_PASSWORD){$('entryError').textContent='That password does not match. Try again.';$('entryPassword').focus();return;}
       currentMember=getMember(name);profileTarget=currentMember.id;profileTab='posted';currentView='home';activeChat='group';
       setSessionValue(SESSION_KEY,currentMember.id);
-      $('entryError').textContent='';$('entryPassword').value='';showApp();
+      $('entryError').textContent='';$('entryPassword').value='';showApp();writeRouteState('replace');
     });
     $('togglePassword').addEventListener('click',()=>{
       const input=$('entryPassword');const revealing=input.type==='password';input.type=revealing?'text':'password';$('togglePassword').textContent=revealing?'HIDE':'SHOW';
@@ -504,7 +609,7 @@
     await hydrateStoredPhotos();
     const sessionId=getSessionValue(SESSION_KEY);
     if(sessionId && seedMembers.some(m=>m.id===sessionId)) {
-      currentMember=getMember(sessionId);profileTarget=currentMember.id;showApp();
+      currentMember=getMember(sessionId);profileTarget=currentMember.id;showApp();applyRouteFromLocation();if(!window.location.hash)writeRouteState('replace');
     } else {
       showEntry();
     }

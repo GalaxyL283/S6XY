@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 450 450" role="img" aria-labelledby="title desc">
+  <title id="title">SEXY SIX</title>
+  <desc id="desc">Angular white and green geometric SEXY SIX emblem on a deep green background.</desc>
+  <rect width="450" height="450" fill="#052011"/>
+  <g fill="none" stroke-linecap="square" stroke-linejoin="miter">
+    <path d="M70 194 220 48l64 100" stroke="#D4DFE1" stroke-width="23"/>
+    <path d="M73 195 344 67 325 206" stroke="#12C96B" stroke-width="23"/>
+    <path d="M257 132 302 208" stroke="#D4DFE1" stroke-width="22"/>
+    <path d="M62 335 140 261l70 75" stroke="#D4DFE1" stroke-width="23"/>
+    <path d="M185 287 316 402 327 263" stroke="#12C96B" stroke-width="23"/>
+    <path d="M263 336h63" stroke="#D4DFE1" stroke-width="20"/>
+  </g>
+  <rect x="0" y="203" width="450" height="58" fill="#052011"/>
+  <text x="225" y="250" text-anchor="middle" fill="#F7FAF8" font-family="Arial, Helvetica, sans-serif" font-size="57" font-weight="900" letter-spacing="-4.5">SEXY SIX</text>
+</svg>
