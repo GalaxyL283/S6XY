@@ -9,6 +9,8 @@
   const isLive = false;
   const LOCAL_KEY = 'sexysix-members-club-v2';
   const SESSION_KEY = 'sexysix-entry-session-v1';
+  const PRESENCE_KEY = 'sexysix-local-presence-v1';
+  const PRESENCE_TTL = 45000;
   // Browser-only convenience gate. This value is visible in shipped client code; it is not secure authentication.
   const ENTRY_PASSWORD = 'SEXYSIX1';
   const sessionFallback = new Map();
@@ -43,6 +45,9 @@
   let liveRepostedIds = new Set();
   let commentsByPost = {p1:['Anirudh: this is slander','Maya: factual though'],p2:['Adhita: lost it','Dhivi: check under the sofa','Anisha: found it. it is broken.'],p3:['Rishit: delete this immediately']};
   let galleryPhotos = [];
+  let broCodeEntries = [];
+  let presenceMap = {};
+  let presenceTimer = null;
   let wallRound = null;
   let wallSubmissions = [];
   let chatMessages = {};
@@ -62,6 +67,7 @@
       if (saved.demoReposts) demoReposts = new Set(saved.demoReposts);
       if (saved.commentsByPost) commentsByPost = saved.commentsByPost;
       if (Array.isArray(saved.galleryPhotos)) galleryPhotos = saved.galleryPhotos;
+      if (Array.isArray(saved.broCodeEntries)) broCodeEntries = saved.broCodeEntries;
       if (saved.wallRound) wallRound = saved.wallRound;
       if (Array.isArray(saved.wallSubmissions)) wallSubmissions = saved.wallSubmissions;
       if (saved.chatMessages) { chatMessages = saved.chatMessages; if (Array.isArray(chatMessages.group)) chatMessages.group = chatMessages.group.filter(m => !['m1','m2','m3'].includes(String(m.id))); }
@@ -80,6 +86,7 @@
         posts: posts.map(p => without(p, 'photo_url')),
         demoLikes: [...demoLikes], demoReposts: [...demoReposts], commentsByPost,
         galleryPhotos: galleryPhotos.map(p => without(p, 'url')),
+        broCodeEntries,
         wallRound,
         wallSubmissions: wallSubmissions.map(s => without(s, 'url')),
         chatMessages,
@@ -135,7 +142,43 @@
   const fmtTime = date => { try { return new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit'}).format(new Date(date)); } catch { return ''; } };
   const timeAgo = date => { const mins=Math.max(0,Math.floor((Date.now()-new Date(date).getTime())/60000)); if(mins<1)return 'just now'; if(mins<60)return `${mins}m ago`; const h=Math.floor(mins/60);if(h<24)return `${h}h ago`;return `${Math.floor(h/24)}d ago`; };
   const statHours = seconds => { const n = Math.max(0, Number(seconds||0))/3600; return n < 10 ? n.toFixed(1) : Math.round(n).toLocaleString(); };
-  const avatar = (m, cls='') => `<div class="avatar ${cls}" style="--avatar-bg:${escapeHtml(m.colour||'#4b3450')}">${m.avatar_url ? `<img src="${escapeHtml(m.avatar_url)}" alt="">` : escapeHtml(m.initials || initials(m.display_name))}</div>`;
+  const isMemberOnline = id => Number(presenceMap[String(id)] || 0) > 0 && (Date.now() - Number(presenceMap[String(id)])) < PRESENCE_TTL;
+  const avatar = (m, cls='') => `<div class="avatar ${cls} ${isMemberOnline(m.id)?'is-online':''}" data-member-id="${escapeHtml(m.id)}" style="--avatar-bg:${escapeHtml(m.colour||'#4b3450')}">${m.avatar_url ? `<img src="${escapeHtml(m.avatar_url)}" alt="">` : escapeHtml(m.initials || initials(m.display_name))}</div>`;
+
+  function readPresenceMap() {
+    try { presenceMap = JSON.parse(localStorage.getItem(PRESENCE_KEY) || '{}') || {}; }
+    catch { presenceMap = {}; }
+    return presenceMap;
+  }
+  function refreshPresenceMarkers() {
+    document.querySelectorAll('.avatar[data-member-id]').forEach(node => {
+      node.classList.toggle('is-online', isMemberOnline(node.dataset.memberId));
+    });
+  }
+  function pulsePresence() {
+    if (!currentMember) return;
+    readPresenceMap();
+    const now = Date.now();
+    Object.keys(presenceMap).forEach(id => { if (!Number(presenceMap[id]) || now - Number(presenceMap[id]) > PRESENCE_TTL) delete presenceMap[id]; });
+    if (document.visibilityState === 'visible') presenceMap[currentMember.id] = now;
+    try { localStorage.setItem(PRESENCE_KEY, JSON.stringify(presenceMap)); } catch {}
+    refreshPresenceMarkers();
+  }
+  function startPresenceTicker() {
+    if (presenceTimer) clearInterval(presenceTimer);
+    pulsePresence();
+    presenceTimer = window.setInterval(pulsePresence, 15000);
+  }
+  function stopPresenceTicker() {
+    if (presenceTimer) clearInterval(presenceTimer);
+    presenceTimer = null;
+    if (currentMember) {
+      readPresenceMap();
+      delete presenceMap[currentMember.id];
+      try { localStorage.setItem(PRESENCE_KEY, JSON.stringify(presenceMap)); } catch {}
+    }
+    refreshPresenceMarkers();
+  }
   const toast = (message) => { const root=$('toastRoot'); if(!root)return; const el=document.createElement('div');el.className='toast';el.textContent=message;root.appendChild(el);setTimeout(()=>el.remove(),2800); };
   const showModal = (title, body, actions='') => { $('modalRoot').innerHTML=`<div class="modal-backdrop"><section class="modal-card" role="dialog" aria-modal="true"><div class="modal-head"><h2>${title}</h2><button class="modal-close" data-close-modal aria-label="Close">×</button></div>${body}${actions}</section></div>`; };
   const closeModal = () => { $('modalRoot').innerHTML=''; pendingImage=null; };
@@ -161,11 +204,14 @@
     $('topbarAvatar').style.backgroundSize='cover';
     $('topbarAvatar').style.backgroundPosition='center';
     $('yearNow').textContent=new Date().getFullYear();
+    $('myAvatar').dataset.memberId=currentMember.id;
+    startPresenceTicker();
     renderSidebar(); renderRail(); renderView(); startActivityTicker();
   }
 
   function signOut() {
     const previous=currentMember?.id||'';
+    stopPresenceTicker();
     removeSessionValue(SESSION_KEY);
     if(activeTicker){clearInterval(activeTicker);activeTicker=null;}
     currentMember=null;
@@ -174,21 +220,21 @@
   }
 
   function renderSidebar() {
-    $('dmList').innerHTML = members.map(m=>{
-      const isMe=String(m.id)===String(currentMember.id);
-      return `<button class="dm-link ${isMe?'current-user':''}" data-dm="${escapeHtml(m.id)}" title="${isMe?'Your profile':'Message '+escapeHtml(m.display_name)}">${avatar(m,'dm-avatar')}<span class="dm-name">${escapeHtml(m.display_name)}${isMe?' · you':''}</span>${isMe?'<span class="dm-handle">ME</span>':'<i class="online-dot"></i>'}</button>`;
-    }).join('');
+    $('dmList').innerHTML = members.filter(m => String(m.id) !== String(currentMember.id)).map(m =>
+      `<button class="dm-link" data-dm="${escapeHtml(m.id)}" title="Message ${escapeHtml(m.display_name)}">${avatar(m,'dm-avatar')}<span class="dm-name">${escapeHtml(m.display_name)}</span></button>`
+    ).join('');
   }
 
   function renderRail() {
     const railRoster = $('railRoster');
     if (!railRoster) return;
-    railRoster.innerHTML=members.map(m=>`<button class="rail-person" data-profile="${escapeHtml(m.id)}" title="Open ${escapeHtml(m.display_name)} profile">${avatar(m)}<span class="rail-person-copy"><b>${escapeHtml(m.display_name)}</b><small>@${escapeHtml(m.username)}</small></span><i class="online-dot"></i></button>`).join('');
+    railRoster.innerHTML=members.map(m=>`<button class="rail-person" data-profile="${escapeHtml(m.id)}" title="Open ${escapeHtml(m.display_name)} profile">${avatar(m)}<span class="rail-person-copy"><b>${escapeHtml(m.display_name)}</b><small>@${escapeHtml(m.username)}</small></span></button>`).join('');
   }
 
   function currentRouteHash() {
     if (currentView === 'profile') return `#/profile/${encodeURIComponent(profileTarget || currentMember?.id || 'anirudh')}/${profileTab || 'posted'}`;
     if (currentView === 'chat') return `#/chat/${encodeURIComponent(activeChat || 'group')}`;
+    if (currentView === 'brocode') return '#/bro-code';
     if (currentView === 'gallery') return '#/memory-wall';
     if (currentView === 'shame') return '#/wall-of-shame';
     return '#/home';
@@ -212,14 +258,15 @@
       setView('profile', getMember(profileTarget).display_name, {skipHistory:true});
       return;
     }
+    if (section === 'bro-code' || section === 'brocode') { setView('brocode', 'The Bro Code', {skipHistory:true}); return; }
     if (section === 'chat') {
       const candidate = parts[1] || 'group';
-      activeChat = candidate === 'group' || seedMembers.some(m => m.id === candidate) ? candidate : 'group';
+      activeChat = candidate === 'notes' || candidate === 'group' || seedMembers.some(m => m.id === candidate) ? candidate : 'group';
       if (activeChat === currentMember.id) {
         profileTarget = currentMember.id;
         profileTab = 'posted';
         setView('profile', 'My profile', {skipHistory:true});
-      } else setView('chat', 'Messages', {skipHistory:true});
+      } else setView('chat', activeChat==='notes'?'Personal Notes':'Messages', {skipHistory:true});
       return;
     }
     if (section === 'memory-wall' || section === 'gallery') { setView('gallery', 'Memory wall', {skipHistory:true}); return; }
@@ -230,7 +277,7 @@
   function setView(view, title, options = {}) {
     currentView=view;
     document.querySelectorAll('.nav-item[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
-    $('topbarTitle').textContent=title || ({home:'Home',gallery:'Memory wall',shame:'Wall of Shame',chat:'Messages',profile:'Profile'}[view]||'Home');
+    $('topbarTitle').textContent=title || ({home:'Home',gallery:'Memory wall',shame:'Wall of Shame',brocode:'The Bro Code',chat:'Messages',profile:'Profile'}[view]||'Home');
     if (!options.skipHistory) writeRouteState('push');
     renderView();
     if(view==='chat' && isLive) setupRealtime();
@@ -241,6 +288,7 @@
     if(currentView==='home') renderHome();
     else if(currentView==='gallery') renderGallery();
     else if(currentView==='shame') renderWall();
+    else if(currentView==='brocode') renderBroCode();
     else if(currentView==='chat') renderChat();
     else if(currentView==='profile') renderProfile(profileTarget || currentMember.id);
   }
@@ -255,21 +303,30 @@
       {id:'anirudh', name:'Anirudh', x:'53.5%', y:'67%'},
       {id:'rishit', name:'Rishit', x:'64.7%', y:'63.5%'}
     ];
+    const cx=180, cy=180;
     const clockTicks = Array.from({length:60},(_,i)=>{
       const angle=(i/60)*Math.PI*2;
-      const outer=109, inner=i%5===0?96:103;
-      const x1=130+Math.sin(angle)*inner, y1=130-Math.cos(angle)*inner;
-      const x2=130+Math.sin(angle)*outer, y2=130-Math.cos(angle)*outer;
-      return `<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="#D4DFE1" stroke-width="${i%5===0?2.8:1.2}" stroke-linecap="round" opacity="${i%5===0?'.95':'.65'}"/>`;
+      const outer=151, inner=i%5===0?137:144;
+      const x1=cx+Math.sin(angle)*inner, y1=cy-Math.cos(angle)*inner;
+      const x2=cx+Math.sin(angle)*outer, y2=cy-Math.cos(angle)*outer;
+      return `<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="#F9F9F9" stroke-width="${i%5===0?2.9:1.25}" stroke-linecap="round" opacity="${i%5===0?'.98':'.68'}"/>`;
     }).join('');
-    const clockNumerals = Array.from({length:12},(_,i)=>{
-      const n=i+1, angle=(n/12)*Math.PI*2, radius=81;
-      const x=130+Math.sin(angle)*radius, y=130-Math.cos(angle)*radius;
-      return `<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" text-anchor="middle" dominant-baseline="central" fill="#F5F7F6" font-family="Arial, sans-serif" font-size="17" font-weight="700">${n}</text>`;
+    const numeralList=[12,1,2,4,5,7,8,10,11];
+    const clockNumerals = numeralList.map(n=>{
+      const angle=(n/12)*Math.PI*2, radius=n===12?119:123;
+      const x=cx+Math.sin(angle)*radius, y=cy-Math.cos(angle)*radius;
+      return `<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" text-anchor="middle" dominant-baseline="central" fill="#F9F9F9" font-family="Arial,sans-serif" font-size="${n===12?22:17}" font-weight="800">${n}</text>`;
     }).join('');
+    const subdial=(sx,sy,label,handId,handColor)=>{
+      const ticks=Array.from({length:12},(_,i)=>{
+        const a=i*Math.PI/6, r1=25, r2=(i%3===0?30:27);
+        return `<line x1="${(sx+Math.sin(a)*r1).toFixed(2)}" y1="${(sy-Math.cos(a)*r1).toFixed(2)}" x2="${(sx+Math.sin(a)*r2).toFixed(2)}" y2="${(sy-Math.cos(a)*r2).toFixed(2)}" stroke="#F9F9F9" stroke-width="${i%3===0?1.8:1}" stroke-linecap="round"/>`;
+      }).join('');
+      return `<g class="chronograph-subdial"><circle cx="${sx}" cy="${sy}" r="35" fill="#050505" stroke="#D8D8D8" stroke-width="2.2"/><circle cx="${sx}" cy="${sy}" r="29" fill="#090909" stroke="#707070" stroke-width="1.5"/>${ticks}<text x="${sx}" y="${sy+19}" text-anchor="middle" fill="#F9F9F9" font-size="7.5" font-weight="800" letter-spacing=".6">${label}</text><line id="${handId}" x1="${sx}" y1="${sy+3}" x2="${sx}" y2="${sy-21}" stroke="${handColor}" stroke-width="2.1" stroke-linecap="round"/><circle cx="${sx}" cy="${sy}" r="3.1" fill="#E94560"/></g>`;
+    };
     $('viewRoot').innerHTML=`
       <section class="home-hero home-hero-casual">
-        <div class="home-hero-heading"><img class="home-logo-mark" src="./sexysix-favicon.svg" alt=""><h1 class="hero-title">SEXY SIX</h1></div>
+        <div class="home-hero-heading"><img class="home-logo-mark" src="./sexysix-favicon.png" alt=""><h1 class="hero-title">SEXY SIX</h1></div>
         <div class="group-description">
           <span class="group-description-label">The Group Anthem</span>
           <a href="https://www.youtube.com/watch?v=rp-Ob1lPF9o" target="_blank" rel="noopener noreferrer">Listen on YouTube ↗</a>
@@ -281,22 +338,24 @@
               ${faceHotspots.map(f=>`<button type="button" class="face-hotspot face-${f.id}" style="left:${f.x};top:${f.y}" data-profile="${f.id}" title="Open ${f.name}'s profile" aria-label="Open ${f.name}'s profile"></button>`).join('')}
             </div>
           </figure>
-          <section class="ist-clock-card" aria-label="Current time in India Standard Time">
-            <div class="ist-clock-kicker">LOCAL TIME</div>
-            <svg class="ist-analog-clock" viewBox="0 0 260 260" role="img" aria-label="Analog clock showing India Standard Time">
-              <circle cx="130" cy="130" r="124" fill="#67797B" stroke="#D4DFE1" stroke-width="2"/>
-              <circle cx="130" cy="130" r="115" fill="#B6C4C7" stroke="#36494B" stroke-width="2"/>
-              <circle cx="130" cy="130" r="108" fill="#050807" stroke="#D4DFE1" stroke-width="1.5"/>
-              <circle cx="130" cy="130" r="103" fill="none" stroke="#67797B" stroke-width="1"/>
+          <section class="ist-clock-card" aria-label="Chronograph showing current India Standard Time">
+            <div class="ist-clock-kicker">INDIA STANDARD TIME</div>
+            <svg class="ist-analog-clock" viewBox="0 0 360 360" role="img" aria-label="Chronograph clock with three working sub-dials showing India Standard Time">
+              <circle cx="180" cy="180" r="176" fill="#BFC0C2" stroke="#ECEDEF" stroke-width="5"/>
+              <circle cx="180" cy="180" r="166" fill="#6E7074" stroke="#D9DADD" stroke-width="3"/>
+              <circle cx="180" cy="180" r="157" fill="#050505" stroke="#D9DADD" stroke-width="1.5"/>
+              <circle cx="180" cy="180" r="151" fill="none" stroke="#BFC0C2" stroke-width="1.5"/>
               <g>${clockTicks}</g>
               ${clockNumerals}
-              <text x="130" y="58" text-anchor="middle" fill="#D4DFE1" font-family="Arial,sans-serif" font-size="8" font-weight="700" letter-spacing="2">SEXYSIX</text>
-              <text x="130" y="193" text-anchor="middle" fill="#B6C4C7" font-family="Arial,sans-serif" font-size="8" font-weight="700" letter-spacing="1.6">IST</text>
-              <line id="istHourHand" x1="130" y1="136" x2="130" y2="91" stroke="#D4DFE1" stroke-width="7" stroke-linecap="round"/>
-              <line id="istMinuteHand" x1="130" y1="137" x2="130" y2="68" stroke="#B6C4C7" stroke-width="4.5" stroke-linecap="round"/>
-              <line id="istSecondHand" x1="130" y1="145" x2="130" y2="49" stroke="#D94C4C" stroke-width="1.8" stroke-linecap="round"/>
-              <circle cx="130" cy="130" r="8" fill="#D4DFE1" stroke="#67797B" stroke-width="2"/>
-              <circle cx="130" cy="130" r="3" fill="#D94C4C"/>
+              <text x="180" y="77" text-anchor="middle" fill="#F9F9F9" font-family="Arial,sans-serif" font-size="9" font-weight="800" letter-spacing="2">SEXY SIX</text>
+              ${subdial(111,180,'24H','istHourSubHand','#D7D8DA')}
+              ${subdial(249,180,'MIN','istMinuteSubHand','#D7D8DA')}
+              ${subdial(180,251,'SEC','istSecondSubHand','#E94560')}
+              <line id="istHourHand" x1="180" y1="186" x2="180" y2="118" stroke="#F9F9F9" stroke-width="8" stroke-linecap="round"/>
+              <line id="istMinuteHand" x1="180" y1="186" x2="180" y2="83" stroke="#D7D8DA" stroke-width="5" stroke-linecap="round"/>
+              <line id="istSecondHand" x1="180" y1="195" x2="180" y2="55" stroke="#E94560" stroke-width="2" stroke-linecap="round"/>
+              <circle cx="180" cy="180" r="9" fill="#F9F9F9" stroke="#777777" stroke-width="2"/>
+              <circle cx="180" cy="180" r="3.5" fill="#E94560"/>
             </svg>
             <div class="ist-digital-time" id="istDigitalTime">--:--:--</div>
             <div class="ist-clock-date" id="istClockDate">INDIA STANDARD TIME</div>
@@ -331,10 +390,13 @@
       const hourAngle=((hour%12)+minute/60+second/3600)*30;
       const minuteAngle=(minute+second/60)*6;
       const secondAngle=second*6;
-      const hourHand=$('istHourHand'), minuteHand=$('istMinuteHand'), secondHand=$('istSecondHand');
-      if(hourHand) hourHand.setAttribute('transform',`rotate(${hourAngle} 130 130)`);
-      if(minuteHand) minuteHand.setAttribute('transform',`rotate(${minuteAngle} 130 130)`);
-      if(secondHand) secondHand.setAttribute('transform',`rotate(${secondAngle} 130 130)`);
+      const setHand=(id,angle,cx=180,cy=180)=>{const node=$(id);if(node)node.setAttribute('transform',`rotate(${angle} ${cx} ${cy})`);};
+      setHand('istHourHand',hourAngle);
+      setHand('istMinuteHand',minuteAngle);
+      setHand('istSecondHand',secondAngle);
+      setHand('istHourSubHand',(hour+minute/60+second/3600)*15,111,180);
+      setHand('istMinuteSubHand',minuteAngle,249,180);
+      setHand('istSecondSubHand',secondAngle,180,251);
       const digital=$('istDigitalTime'), date=$('istClockDate');
       if(digital) digital.textContent=new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true}).format(now);
       if(date) date.textContent=new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',weekday:'short',day:'2-digit',month:'short',year:'numeric'}).format(now).toUpperCase();
@@ -393,8 +455,15 @@
   function renderGallery() {
     const bundled=(Array.isArray(window.SEXYSIX_MEMORY_PHOTOS)?window.SEXYSIX_MEMORY_PHOTOS:[]).map((p,i)=>({url:p.src,caption:p.caption||`MEMORY ${String(i+1).padStart(2,'0')}`}));
     const allPhotos=[...bundled,...galleryPhotos.map(p=>({url:p.url,caption:p.caption||'A SIX MEMORY'}))];
-    const tiles=allPhotos.map((p,i)=>`<button class="gallery-tile" data-gallery-photo="${escapeHtml(p.url)}" aria-label="Open memory ${i+1}"><img src="${escapeHtml(p.url)}" alt="Shared memory ${i+1}" loading="lazy" decoding="async"><small>${escapeHtml(p.caption)}</small></button>`).join('');
+    const tiles=allPhotos.map((p,i)=>`<button class="gallery-tile" data-gallery-photo="${escapeHtml(p.url)}" aria-label="Open memory ${i+1}"><img src="${escapeHtml(p.url)}" alt="Shared memory ${i+1}" loading="eager" decoding="async"><small>${escapeHtml(p.caption)}</small></button>`).join('');
     $('viewRoot').innerHTML=`<div class="eyebrow">THE SIX PHOTO ARCHIVE</div><h1 class="page-title">Memory wall.</h1><div class="section-top"><div><h2 class="section-heading">${allPhotos.length} photos</h2></div><button class="button button-primary" id="uploadGalleryButton">＋ Add photos</button></div><div class="gallery-grid">${tiles||'<div class="empty-state">No photos yet.</div>'}</div>`;
+    $('viewRoot').querySelectorAll('.gallery-tile img').forEach(img=>{
+      img.addEventListener('error',()=>{
+        const tile=img.closest('.gallery-tile');
+        img.remove();
+        if(tile){tile.classList.add('gallery-image-error');const fallback=document.createElement('span');fallback.className='gallery-fallback';fallback.textContent='Photo unavailable';tile.appendChild(fallback);}
+      },{once:true});
+    });
     $('uploadGalleryButton').addEventListener('click',openGalleryUpload);
   }
 
@@ -402,6 +471,31 @@
     showModal('Add to the memory wall',`<form id="galleryForm" class="edit-form"><label class="file-drop">＋ Choose photos<input id="galleryFiles" type="file" accept="image/*" multiple></label><div id="galleryFilesName" class="bio-count"></div><label>Caption (optional)<input id="galleryCaption" maxlength="100" placeholder="The lore behind this photo…"></label><div class="bio-count">This is a public page. Upload only photos every identifiable person has agreed to share publicly.</div><div class="modal-actions"><button type="button" class="button button-quiet" data-close-modal>Cancel</button><button type="submit" class="button button-primary">ADD TO WALL</button></div></form>`);
     $('galleryFiles').addEventListener('change',e=>{$('galleryFilesName').textContent=`${e.target.files.length} photo(s) selected`;});
     $('galleryForm').addEventListener('submit',async e=>{e.preventDefault();const files=[...$('galleryFiles').files];if(!files.length){toast('Choose at least one photo.');return;}for(const file of files){try{const stored=await storePhoto(file);galleryPhotos.push({image_key:stored.key,url:stored.url,caption:$('galleryCaption').value.trim()});}catch(err){toast(err.message);}}saveLocalState();closeModal();renderGallery();toast(`${files.length} photo(s) added to the wall.`);});
+  }
+
+  function renderBroCode() {
+    const entries=broCodeEntries.slice().sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
+    $('viewRoot').innerHTML=`
+      <div class="eyebrow">THE UNOFFICIAL RULEBOOK</div>
+      <h1 class="page-title">The Bro Code</h1>
+      <section class="brocode-compose-card">
+        <form id="broCodeForm" class="edit-form">
+          <label for="broCodeWord">CODE<input id="broCodeWord" maxlength="40" placeholder="Enter A Code Word" required></label>
+          <label for="broCodeFunction">Function<textarea id="broCodeFunction" maxlength="600" placeholder="Where, how and when should this code be used?" required></textarea></label>
+          <div class="brocode-form-footer"><span class="bio-count">Add A Code And Explain Its Use.</span><button class="button button-primary" type="submit">ADD TO THE CODE ↗</button></div>
+        </form>
+      </section>
+      <div class="brocode-list">${entries.length?entries.map(item=>`<article class="brocode-entry"><div class="brocode-entry-head"><span class="brocode-entry-label">CODE</span><button class="brocode-delete" type="button" data-delete-brocode="${escapeHtml(item.id)}" aria-label="Delete code">×</button></div><h2>${escapeHtml(item.code)}</h2><div class="brocode-function-label">FUNCTION</div><p>${escapeHtml(item.function)}</p></article>`).join(''):'<div class="empty-state"><b>No Bro Code entries yet.</b>Add The First One Above.</div>'}</div>`;
+    $('broCodeForm').addEventListener('submit',e=>{
+      e.preventDefault();
+      const code=$('broCodeWord').value.trim();
+      const fn=$('broCodeFunction').value.trim();
+      if(!code||!fn){toast('Enter Both The Code And Its Function.');return;}
+      broCodeEntries.unshift({id:'bc-'+Date.now(),code,function:fn,created_at:new Date().toISOString(),created_by:currentMember.id});
+      saveLocalState();
+      renderBroCode();
+      toast('Added To The Bro Code.');
+    });
   }
 
   async function renderWall() {
@@ -433,25 +527,49 @@
   }
 
   function renderChat() {
-    const contacts=members.map(m=>`<button class="chat-list-person ${activeChat===m.id?'active':''}" data-chat="${escapeHtml(m.id)}">${avatar(m)}<span><b>${escapeHtml(m.display_name)}${String(m.id)===String(currentMember.id)?' · you':''}</b><small>${String(m.id)===String(currentMember.id)?'Your profile':'Direct message'}</small></span></button>`).join('');
-    const isGroup=activeChat==='group';const target=isGroup?null:getMember(activeChat);
-    const msgs=chatMessages[activeChat] || (isGroup?sampleMessages.group:[]);
+    const isGroup=activeChat==='group';
+    const isNotes=activeChat==='notes';
+    const target=isGroup?null:(isNotes?currentMember:getMember(activeChat));
+    const contacts=members.filter(m=>String(m.id)!==String(currentMember.id)).map(m=>
+      `<button class="chat-list-person ${activeChat===m.id?'active':''}" data-chat="${escapeHtml(m.id)}">${avatar(m)}<span><b>${escapeHtml(m.display_name)}</b><small>Direct Message</small></span></button>`
+    ).join('');
+    const chatStorageKey=isNotes?`notes:${currentMember.id}`:activeChat;
+    const msgs=chatMessages[chatStorageKey] || (isGroup?sampleMessages.group:[]);
     const groupNames=members.map(m=>m.display_name).join(' · ');
-    $('viewRoot').innerHTML=`<h1 class="page-title">Messages</h1><div class="chat-layout"><aside class="chat-list-panel"><div class="chat-list-title">CHATS</div>${contacts}<button class="chat-list-person ${isGroup?'active':''}" data-chat="group"><div class="group-chat-icon">✳</div><span><b>Group chat</b><small>All six</small></span></button></aside><section class="chat-window"><header class="chat-window-head">${isGroup?'<div class="group-chat-icon">✳</div>':avatar(target)}<div><b>${isGroup?'Group chat':escapeHtml(target.display_name)}</b>${isGroup?`<small class="group-participants">${escapeHtml(groupNames)}</small>`:'<small>Direct message</small>'}</div></header><div id="chatMessages" class="chat-messages">${msgs.map(renderMessage).join('')}</div><form id="chatForm" class="chat-composer"><button class="chat-tool-button" type="button" id="emojiButton" title="Emoji">☺</button><button class="chat-tool-button" type="button" id="gifButton" title="GIFs">GIF</button><input id="chatInput" class="chat-input" placeholder="Write something…" autocomplete="off"><button class="send-button" type="submit">SEND ↗</button><div id="emojiPanel" class="emoji-panel hidden"><div class="emoji-grid">${EMOJIS.map(em=>`<button class="emoji-choice" type="button" data-emoji="${em}">${em}</button>`).join('')}</div></div><div id="gifPanel" class="gif-panel hidden"><input id="gifSearch" class="search-input" placeholder="Search GIFs…"><div class="gif-results" id="gifResults"></div><div class="gif-attribution">GIF search powered by GIPHY</div></div></form></section></div>`;
-    if(String(activeChat)===String(currentMember.id)){$('chatInput').disabled=true;$('chatInput').placeholder='Choose another member.';$('emojiButton').disabled=true;$('gifButton').disabled=true;$('chatForm').querySelector('.send-button').disabled=true;}
-    $('chatForm').addEventListener('submit',sendMessage);$('emojiButton').addEventListener('click',()=>togglePanel('emojiPanel'));$('gifButton').addEventListener('click',()=>togglePanel('gifPanel'));
+    $('viewRoot').innerHTML=`<h1 class="page-title">Messages</h1><div class="chat-layout"><aside class="chat-list-panel"><div class="chat-list-title">CHATS</div>
+      <button class="chat-list-person ${isNotes?'active':''}" data-chat="notes">${avatar(currentMember)}<span><b>Personal Notes</b><small>Only You</small></span></button>
+      ${contacts}
+      <button class="chat-list-person ${isGroup?'active':''}" data-chat="group"><div class="group-chat-icon">✳</div><span><b>Group Chat</b><small>Six Members</small></span></button>
+      </aside><section class="chat-window"><header class="chat-window-head">${isGroup?'<div class="group-chat-icon">✳</div>':avatar(target)}<div><b>${isGroup?'Group Chat':(isNotes?'Personal Notes':escapeHtml(target.display_name))}</b>${isGroup?`<small class="group-participants">${escapeHtml(groupNames)}</small>`:(isNotes?'<small>Your Private Notes</small>':'<small>Direct Message</small>')}</div></header>
+      <div id="chatMessages" class="chat-messages">${msgs.map(renderMessage).join('')}</div>
+      <form id="chatForm" class="chat-composer"><button class="chat-tool-button" type="button" id="emojiButton" title="Emoji">☺</button><button class="chat-tool-button" type="button" id="gifButton" title="GIFs">GIF</button><input id="chatInput" class="chat-input" placeholder="${isNotes?'Write A Note To Yourself…':'Write A Message…'}" autocomplete="off"><button class="send-button" type="submit">SEND ↗</button>
+      <div id="emojiPanel" class="emoji-panel hidden"><div class="emoji-grid">${EMOJIS.map(em=>`<button class="emoji-choice" type="button" data-emoji="${em}">${em}</button>`).join('')}</div></div>
+      <div id="gifPanel" class="gif-panel hidden"><input id="gifSearch" class="search-input" placeholder="Search GIFs…"><div class="gif-results" id="gifResults"></div><div class="gif-attribution">GIF search powered by GIPHY</div></div></form></section></div>`;
+    $('chatForm').addEventListener('submit',sendMessage);
+    $('chatInput').addEventListener('input',e=>{
+      const input=e.target,start=input.selectionStart,end=input.selectionEnd;
+      const changed=titleCaseWords(input.value);
+      if(changed!==input.value){input.value=changed;input.setSelectionRange(start,end);}
+    });
+    $('emojiButton').addEventListener('click',()=>togglePanel('emojiPanel'));
+    $('gifButton').addEventListener('click',()=>togglePanel('gifPanel'));
     $('gifSearch').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();searchGifs(e.target.value);}});
     const msgArea=$('chatMessages');msgArea.scrollTop=msgArea.scrollHeight;
   }
 
+  function titleCaseWords(value='') {
+    return String(value).replace(/(^|[\s.,!?;:\/\-–—])([a-z])/gi,(_,prefix,letter)=>prefix+letter.toLocaleUpperCase());
+  }
+
   function renderMessage(msg) {
     const m=getMember(msg.sender_id);const mine=String(msg.sender_id)===String(currentMember.id);
-    return `<div class="message-row ${mine?'mine':''}">${avatar(m)}<div class="message-bubble">${!mine?`<span class="message-sender">${escapeHtml(m.display_name)}</span>`:''}<div class="message-text">${msg.gif_url?`<img src="${escapeHtml(msg.gif_url)}" alt="GIF">`:escapeHtml(msg.body||'')}</div><div class="message-time">${escapeHtml(fmtTime(msg.created_at))}</div></div></div>`;
+    const body=msg.body?titleCaseWords(msg.body):'';
+    return `<div class="message-row ${mine?'mine':''}">${avatar(m)}<div class="message-bubble">${!mine?`<span class="message-sender">${escapeHtml(m.display_name)}</span>`:''}<div class="message-text">${msg.gif_url?`<img src="${escapeHtml(msg.gif_url)}" alt="GIF">`:escapeHtml(body)}</div><div class="message-time">${escapeHtml(fmtTime(msg.created_at))}</div></div></div>`;
   }
 
   async function openChat(id) {
     if(String(id)===String(currentMember.id)){profileTarget=currentMember.id;profileTab='posted';setView('profile','Profile');return;}
-    activeChat=id;if(isLive)await loadMessages();setView('chat','Messages');
+    activeChat=id;if(isLive)await loadMessages();setView('chat',id==='notes'?'Personal Notes':'Messages');
   }
 
 
@@ -466,9 +584,9 @@
   }
 
   async function sendMessage(e) {
-    e.preventDefault();if(String(activeChat)===String(currentMember.id)){toast('Choose one of the other five members.');return;}
-    const text=$('chatInput').value.trim();if(!text&&!selectedGif)return;
-    if(isLive){const payload={sender_id:currentMember.id,is_group:activeChat==='group',recipient_id:activeChat==='group'?null:activeChat,body:text||null,gif_url:selectedGif||null};const {error}=await db.from('messages').insert(payload);if(error){toast('Message failed: '+error.message);return;}await loadMessages();}else{const list=chatMessages[activeChat]||(chatMessages[activeChat]=activeChat==='group'?[...sampleMessages.group]:[]);list.push({id:'local-'+Date.now(),sender_id:currentMember.id,body:text,gif_url:selectedGif,created_at:new Date().toISOString()});}
+    e.preventDefault();
+    const text=titleCaseWords($('chatInput').value.trim());if(!text&&!selectedGif)return;
+    if(isLive){const payload={sender_id:currentMember.id,is_group:activeChat==='group',recipient_id:activeChat==='group'?null:activeChat,body:text||null,gif_url:selectedGif||null};const {error}=await db.from('messages').insert(payload);if(error){toast('Message failed: '+error.message);return;}await loadMessages();}else{const storageKey=activeChat==='notes'?`notes:${currentMember.id}`:activeChat;const list=chatMessages[storageKey]||(chatMessages[storageKey]=activeChat==='group'?[...sampleMessages.group]:[]);list.push({id:'local-'+Date.now(),sender_id:currentMember.id,body:text,gif_url:selectedGif,created_at:new Date().toISOString()});}
     saveLocalState();selectedGif=null;$('chatInput').value='';$('emojiPanel').classList.add('hidden');$('gifPanel').classList.add('hidden');renderChat();
   }
 
@@ -562,7 +680,9 @@
       const dm = event.target.closest('[data-dm]');
       if (dm) { const id=dm.dataset.dm;if(String(id)===String(currentMember.id)){profileTarget=id;profileTab='posted';setView('profile','My profile');}else openChat(id);return; }
       const chat = event.target.closest('[data-chat]');
-      if (chat) { activeChat=chat.dataset.chat;if(activeChat===currentMember.id){profileTarget=currentMember.id;setView('profile','My profile');}else setView('chat','Messages');return; }
+      if (chat) { activeChat=chat.dataset.chat;if(activeChat===currentMember.id){profileTarget=currentMember.id;setView('profile','My profile');}else setView('chat',activeChat==='notes'?'Personal Notes':'Messages');return; }
+      const deleteCode = event.target.closest('[data-delete-brocode]');
+      if(deleteCode){broCodeEntries=broCodeEntries.filter(item=>String(item.id)!==String(deleteCode.dataset.deleteBrocode));saveLocalState();renderBroCode();toast('Code Removed.');return;}
       const profile = event.target.closest('[data-profile]');
       if (profile) { profileTarget=profile.dataset.profile;profileTab='posted';setView('profile',getMember(profileTarget).display_name);return; }
       const tab = event.target.closest('[data-profile-tab]');
@@ -589,6 +709,8 @@
 
     document.addEventListener('keydown', event => { if(event.key==='Escape' && $('modalRoot').innerHTML)closeModal(); });
     window.addEventListener('popstate',()=>{ if(currentMember) applyRouteFromLocation(); });
+    window.addEventListener('storage',event=>{if(event.key===PRESENCE_KEY){readPresenceMap();refreshPresenceMarkers();}});
+    document.addEventListener('visibilitychange',()=>{if(currentMember)pulsePresence();});
     $('entryForm').addEventListener('submit',event=>{
       event.preventDefault();
       const name=$('entryName').value;const password=$('entryPassword').value;

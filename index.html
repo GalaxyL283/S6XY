@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#052011" />
+  <meta name="theme-color" content="#1A1A2E" />
   <meta name="description" content="SEXYSIX — the six-person group space." />
   <title>SEXY SIX</title>
-  <link rel="icon" type="image/svg+xml" href="./sexysix-favicon.svg" />
+  <link rel="icon" type="image/png" href="./sexysix-logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -19,7 +19,7 @@
   <div id="entryScreen" class="entry-screen">
     <div class="entry-shell">
       <section class="entry-intro">
-        <img class="entry-logo-art" src="./sexysix-logo.svg" alt="SEXY SIX logo" />
+        <img class="entry-logo-art" src="./sexysix-logo.png" alt="SEXY SIX logo" />
         <p class="entry-tagline">the group chat, basically.</p>
         <div class="entry-anthem-block">
           <span class="entry-anthem-label">The Group Anthem</span>
@@ -56,18 +56,20 @@
     <div id="mainApp" class="main-app hidden">
       <aside class="sidebar">
         <button class="brand-lockup sidebar-brand" data-view="home" aria-label="Go to home">
-          <img class="sidebar-logo-symbol" src="./sexysix-favicon.svg" alt="" />
+          <img class="sidebar-logo-symbol" src="./sexysix-favicon.png" alt="" />
           <div><div class="brand-word">SEXY<span>SIX</span></div></div>
         </button>
         <nav class="primary-nav" aria-label="Main navigation">
           <button class="nav-item active" data-view="home"><span class="nav-icon">⌂</span> Home</button>
           <button class="nav-item" data-view="gallery"><span class="nav-icon">▦</span> Memory wall <span class="nav-count">38</span></button>
           <button class="nav-item" data-view="shame"><span class="nav-icon">✳</span> Wall of Shame</button>
+          <button class="nav-item" data-view="brocode"><span class="nav-icon">⌘</span> The Bro Code</button>
           <button class="nav-item" id="messagesToggle" aria-expanded="false"><span class="nav-icon">▤</span> Messages <span class="nav-chevron">⌄</span></button>
           <div id="messageDropdown" class="message-dropdown collapsed">
-            <div class="sidebar-sub-label">DIRECT MESSAGES</div>
+            <div class="sidebar-sub-label">MESSAGES</div>
+            <button class="dm-link notes-link" data-chat="notes"><span class="notes-icon">✎</span><span class="dm-name">Personal Notes</span></button>
             <div id="dmList" class="dm-list"></div>
-            <button class="dm-link group-link" data-chat="group"><span class="group-chat-icon">✳</span><span>Group chat</span><i class="online-dot"></i></button>
+            <button class="dm-link group-link" data-chat="group"><span class="group-chat-icon">✳</span><span class="dm-name">Group chat</span></button>
           </div>
         </nav>
         <div class="sidebar-bottom">

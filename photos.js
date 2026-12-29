@@ -1,154 +1,154 @@
 window.SEXYSIX_MEMORY_PHOTOS = [
   {
-    "src": "./IMG-20260718-WA0021.jpg",
+    "src": "./memory-wall/photos/memory-01.jpg",
     "caption": "MEMORY 01"
   },
   {
-    "src": "./IMG-20260815-WA0004.jpg",
+    "src": "./memory-wall/photos/memory-02.jpg",
     "caption": "MEMORY 02"
   },
   {
-    "src": "./Screenshot_20260919_160542.jpg",
+    "src": "./memory-wall/photos/memory-03.jpg",
     "caption": "MEMORY 03"
   },
   {
-    "src": "./sexysix-group-photo.webp",
+    "src": "./memory-wall/photos/memory-04.webp",
     "caption": "MEMORY 04"
   },
   {
-    "src": "./Snapchat-1039404109.jpg",
+    "src": "./memory-wall/photos/memory-05.jpg",
     "caption": "MEMORY 05"
   },
   {
-    "src": "./Snapchat-1142421965.jpg",
+    "src": "./memory-wall/photos/memory-06.jpg",
     "caption": "MEMORY 06"
   },
   {
-    "src": "./Snapchat-1172757885.jpg",
+    "src": "./memory-wall/photos/memory-07.jpg",
     "caption": "MEMORY 07"
   },
   {
-    "src": "./Snapchat-1293717680.jpg",
+    "src": "./memory-wall/photos/memory-08.jpg",
     "caption": "MEMORY 08"
   },
   {
-    "src": "./Snapchat-1303320076.jpg",
+    "src": "./memory-wall/photos/memory-09.jpg",
     "caption": "MEMORY 09"
   },
   {
-    "src": "./Snapchat-1326414324.jpg",
+    "src": "./memory-wall/photos/memory-10.jpg",
     "caption": "MEMORY 10"
   },
   {
-    "src": "./Snapchat-1448963707.jpg",
+    "src": "./memory-wall/photos/memory-11.jpg",
     "caption": "MEMORY 11"
   },
   {
-    "src": "./Snapchat-1477396766.jpg",
+    "src": "./memory-wall/photos/memory-12.jpg",
     "caption": "MEMORY 12"
   },
   {
-    "src": "./Snapchat-1583955678.jpg",
+    "src": "./memory-wall/photos/memory-13.jpg",
     "caption": "MEMORY 13"
   },
   {
-    "src": "./Snapchat-308378637.jpg",
+    "src": "./memory-wall/photos/memory-14.jpg",
     "caption": "MEMORY 14"
   },
   {
-    "src": "./Snapchat-396331161.jpg",
+    "src": "./memory-wall/photos/memory-15.jpg",
     "caption": "MEMORY 15"
   },
   {
-    "src": "./Snapchat-492411354.jpg",
+    "src": "./memory-wall/photos/memory-16.jpg",
     "caption": "MEMORY 16"
   },
   {
-    "src": "./Snapchat-511663475.jpg",
+    "src": "./memory-wall/photos/memory-17.jpg",
     "caption": "MEMORY 17"
   },
   {
-    "src": "./Snapchat-585109812.jpg",
+    "src": "./memory-wall/photos/memory-18.jpg",
     "caption": "MEMORY 18"
   },
   {
-    "src": "./WhatsApp%20Image%202026-12-27%20at%2010.11.57%20AM.jpeg",
+    "src": "./memory-wall/photos/memory-19.jpeg",
     "caption": "MEMORY 19"
   },
   {
-    "src": "./WhatsApp%20Image%202026-12-27%20at%2010.12.00%20AM.jpeg",
+    "src": "./memory-wall/photos/memory-20.jpeg",
     "caption": "MEMORY 20"
   },
   {
-    "src": "./WhatsApp%20Image%202026-12-27%20at%2010.12.03%20AM.jpeg",
+    "src": "./memory-wall/photos/memory-21.jpeg",
     "caption": "MEMORY 21"
   },
   {
-    "src": "./WhatsApp%20Image%202026-12-27%20at%2010.12.05%20AM.jpeg",
+    "src": "./memory-wall/photos/memory-22.jpeg",
     "caption": "MEMORY 22"
   },
   {
-    "src": "./WhatsApp%20Image%202026-12-27%20at%2010.12.10%20AM.jpeg",
+    "src": "./memory-wall/photos/memory-23.jpeg",
     "caption": "MEMORY 23"
   },
   {
-    "src": "./WhatsApp%20Image%202026-12-27%20at%2010.12.34%20AM%20%281%29.jpeg",
+    "src": "./memory-wall/photos/memory-24.jpeg",
     "caption": "MEMORY 24"
   },
   {
-    "src": "./WhatsApp%20Image%202026-12-27%20at%2010.12.34%20AM%20%282%29.jpeg",
+    "src": "./memory-wall/photos/memory-25.jpeg",
     "caption": "MEMORY 25"
   },
   {
-    "src": "./WhatsApp%20Image%202026-12-27%20at%2010.12.34%20AM.jpeg",
+    "src": "./memory-wall/photos/memory-26.jpeg",
     "caption": "MEMORY 26"
   },
   {
-    "src": "./WhatsApp%20Image%202026-12-27%20at%2010.12.35%20AM%20%281%29.jpeg",
+    "src": "./memory-wall/photos/memory-27.jpeg",
     "caption": "MEMORY 27"
   },
   {
-    "src": "./WhatsApp%20Image%202026-12-27%20at%2010.12.35%20AM.jpeg",
+    "src": "./memory-wall/photos/memory-28.jpeg",
     "caption": "MEMORY 28"
   },
   {
-    "src": "./WhatsApp%20Image%202026-12-27%20at%2010.12.54%20AM%20%281%29.jpeg",
+    "src": "./memory-wall/photos/memory-29.jpeg",
     "caption": "MEMORY 29"
   },
   {
-    "src": "./WhatsApp%20Image%202026-12-27%20at%2010.12.54%20AM.jpeg",
+    "src": "./memory-wall/photos/memory-30.jpeg",
     "caption": "MEMORY 30"
   },
   {
-    "src": "./WhatsApp%20Image%202026-12-27%20at%2010.25.20%20AM%20%281%29.jpeg",
+    "src": "./memory-wall/photos/memory-31.jpeg",
     "caption": "MEMORY 31"
   },
   {
-    "src": "./WhatsApp%20Image%202026-12-27%20at%2010.25.20%20AM.jpeg",
+    "src": "./memory-wall/photos/memory-32.jpeg",
     "caption": "MEMORY 32"
   },
   {
-    "src": "./WhatsApp%20Image%202026-12-27%20at%2010.25.21%20AM.jpeg",
+    "src": "./memory-wall/photos/memory-33.jpeg",
     "caption": "MEMORY 33"
   },
   {
-    "src": "./WhatsApp%20Image%202026-12-27%20at%2010.26.23%20AM%20%281%29.jpeg",
+    "src": "./memory-wall/photos/memory-34.jpeg",
     "caption": "MEMORY 34"
   },
   {
-    "src": "./WhatsApp%20Image%202026-12-27%20at%2010.26.23%20AM%20%282%29.jpeg",
+    "src": "./memory-wall/photos/memory-35.jpeg",
     "caption": "MEMORY 35"
   },
   {
-    "src": "./WhatsApp%20Image%202026-12-27%20at%2010.26.23%20AM.jpeg",
+    "src": "./memory-wall/photos/memory-36.jpeg",
     "caption": "MEMORY 36"
   },
   {
-    "src": "./WhatsApp%20Image%202026-12-27%20at%2010.27.42%20AM.jpeg",
+    "src": "./memory-wall/photos/memory-37.jpeg",
     "caption": "MEMORY 37"
   },
   {
-    "src": "./WhatsApp%20Image%202026-12-27%20at%2010.27.44%20AM.jpeg",
+    "src": "./memory-wall/photos/memory-38.jpeg",
     "caption": "MEMORY 38"
   }
 ];
