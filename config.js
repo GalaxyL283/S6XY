@@ -1,6 +1,6 @@
-/* SEXYSIX configuration.
-   Paste your Firebase Web App config here to enable cross-device messages.
-   The GIPHY key is optional and only affects GIF search.
+/* SEXYSIX Firebase configuration.
+   Paste the Web App config from Firebase Console > Project settings > Your apps.
+   Firebase web config values identify your project; do not put service-account secrets here.
 */
 window.SEXYSIX_CONFIG = {
   GIPHY_API_KEY: "YOUR_GIPHY_API_KEY",

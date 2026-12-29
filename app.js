@@ -2,8 +2,7 @@
   'use strict';
 
   const CFG = window.SEXYSIX_CONFIG || {};
-  // Open public build: no sign-in and no remote database.
-  // Changes are saved only in this browser's local storage; they do not sync to other visitors.
+  // Public entry gate with browser-local social content. Firebase is used only for shared DMs, group chat, notifications, and presence when configured.
   const PREVIEW = true;
   const db = null;
   const isLive = false;
@@ -22,6 +21,15 @@
   let remoteChatPathActive = '';
   let remoteNotificationsQuery = null;
   let remoteNotificationsHandler = null;
+  let firebaseIssue = 'Firebase project details are not configured in config.js.';
+  let firebaseNetworkOnline = false;
+  let remotePresenceQuery = null;
+  let remotePresenceHandler = null;
+  let connectedQuery = null;
+  let connectedHandler = null;
+  let presenceConnectionRefs = [];
+  let remotePresenceMap = {};
+  let localPresenceMap = {};
 
   const sessionFallback = new Map();
   function getSessionValue(key) { try { return window.sessionStorage.getItem(key); } catch { return sessionFallback.get(key) || null; } }
@@ -111,28 +119,43 @@
   function hasFirebaseConfig() {
     const c = CFG.FIREBASE_CONFIG || {};
     return ['apiKey','authDomain','databaseURL','projectId','appId'].every(key =>
-      typeof c[key] === 'string' && c[key].trim() && !/PASTE_|YOUR_/i.test(c[key])
+      typeof c[key] === 'string' && c[key].trim() && !/PASTE_|YOUR_|REPLACE_/i.test(c[key])
     );
+  }
+
+  function explainFirebaseError(error) {
+    const code = String(error?.code || '').toLowerCase();
+    if (code.includes('operation-not-allowed')) return 'Enable Anonymous sign-in in Firebase Authentication.';
+    if (code.includes('permission_denied') || code.includes('permission-denied')) return 'Firebase Database rules rejected access. Publish firebase-database.rules.json.';
+    if (code.includes('network') || code.includes('unavailable')) return 'Network connection failed. Check the connection and reload.';
+    if (code.includes('invalid-api-key')) return 'The Firebase API key in config.js is incorrect.';
+    if (code.includes('app/duplicate-app')) return 'Firebase was initialized twice. Reload the page.';
+    return error?.message || 'Firebase could not connect. Check config.js, Authentication, and Database rules.';
   }
 
   async function connectFirebase() {
     if (firebaseReady) return true;
     if (firebaseInitPromise) return firebaseInitPromise;
     firebaseInitPromise = (async () => {
-      if (!hasFirebaseConfig()) return false;
-      if (!window.firebase || !firebase.auth || !firebase.database) {
-        console.warn('Firebase SDK did not load. Cross-device messaging is unavailable.');
+      if (!hasFirebaseConfig()) {
+        firebaseIssue = 'Firebase project details are missing. Add the real Web App config to config.js.';
+        return false;
+      }
+      if (!window.firebase || !window.firebase.auth || !window.firebase.database) {
+        firebaseIssue = 'Firebase SDK did not load. Check the internet connection and Firebase script tags.';
+        console.warn(firebaseIssue);
         return false;
       }
       try {
         if (!firebase.apps.length) firebase.initializeApp(CFG.FIREBASE_CONFIG);
-        await firebase.auth().signInAnonymously();
+        if (!firebase.auth().currentUser) await firebase.auth().signInAnonymously();
         firebaseDb = firebase.database();
         firebaseReady = true;
+        firebaseIssue = '';
         return true;
       } catch (error) {
+        firebaseIssue = explainFirebaseError(error);
         console.error('Firebase connection failed:', error);
-        toast('Messages could not connect. Check Firebase setup and database rules.');
         return false;
       }
     })();
@@ -141,10 +164,80 @@
     return result;
   }
 
+  function startFirebasePresence() {
+    if (!firebaseReady || !currentMember) return;
+    if (remotePresenceQuery && connectedQuery) return;
+    remotePresenceQuery = firebaseDb.ref('sexysix/presence');
+    remotePresenceHandler = snapshot => {
+      const raw = snapshot.val() || {};
+      remotePresenceMap = {};
+      Object.entries(raw).forEach(([memberId, node]) => {
+        const connections = node && node.connections ? node.connections : {};
+        if (Object.keys(connections).length) remotePresenceMap[memberId] = true;
+      });
+      mergePresenceMaps();
+    };
+    remotePresenceQuery.on('value', remotePresenceHandler, error => {
+      console.error('Presence listener failed:', error);
+      firebaseIssue = explainFirebaseError(error);
+      firebaseNetworkOnline = false;
+      toast(`Online status could not sync: ${firebaseIssue}`);
+      if (currentView === 'chat' && activeChat !== 'notes') renderChat();
+    });
+
+    connectedQuery = firebaseDb.ref('.info/connected');
+    connectedHandler = async snapshot => {
+      const wasConnected = firebaseNetworkOnline;
+      firebaseNetworkOnline = snapshot.val() === true;
+      if (!firebaseNetworkOnline) {
+        firebaseIssue = 'Firebase Realtime Database is not connected. Check the database URL, network connection, and project status.';
+      } else if (firebaseIssue.startsWith('Firebase Realtime Database is not connected')) {
+        firebaseIssue = '';
+      }
+      if (wasConnected !== firebaseNetworkOnline && currentView === 'chat' && activeChat !== 'notes') renderChat();
+      if (!firebaseNetworkOnline || !currentMember) { mergePresenceMaps(); return; }
+      const connectionsRef = firebaseDb.ref(`sexysix/presence/${currentMember.id}/connections`);
+      const connectionRef = connectionsRef.push();
+      const lastSeenRef = firebaseDb.ref(`sexysix/presence/${currentMember.id}/last_seen`);
+      try {
+        await connectionRef.onDisconnect().remove();
+        await lastSeenRef.onDisconnect().set(firebase.database.ServerValue.TIMESTAMP);
+        await connectionRef.set({ connected_at: firebase.database.ServerValue.TIMESTAMP });
+        presenceConnectionRefs.push(connectionRef);
+        remotePresenceMap[currentMember.id] = true;
+        mergePresenceMaps();
+        if (currentView === 'chat' && activeChat !== 'notes' && document.querySelector('.chat-sync-note')) renderChat();
+      } catch (error) {
+        console.error('Could not publish presence:', error);
+        firebaseIssue = explainFirebaseError(error);
+        toast(`Your online status could not be published: ${firebaseIssue}`);
+        if (currentView === 'chat' && activeChat !== 'notes') renderChat();
+      }
+    };
+    connectedQuery.on('value', connectedHandler);
+  }
+
+  function stopFirebasePresence() {
+    if (connectedQuery && connectedHandler) connectedQuery.off('value', connectedHandler);
+    if (remotePresenceQuery && remotePresenceHandler) remotePresenceQuery.off('value', remotePresenceHandler);
+    connectedQuery = null; connectedHandler = null; remotePresenceQuery = null; remotePresenceHandler = null;
+    const refs = presenceConnectionRefs.splice(0);
+    refs.forEach(ref => ref.remove().catch(() => {}));
+    remotePresenceMap = {};
+    firebaseNetworkOnline = false;
+    mergePresenceMaps();
+  }
+
+  function mergePresenceMaps() {
+    presenceMap = { ...localPresenceMap, ...remotePresenceMap };
+    refreshPresenceMarkers();
+  }
+
   function remoteConversationId(chatId) {
     if (chatId === 'group') return 'group';
     if (chatId === 'notes') return null;
-    return 'dm_' + [String(currentMember.id), String(chatId)].sort().join('__');
+    const participants = [String(currentMember.id), String(chatId)].map(value => value.toLowerCase().trim()).sort();
+    return `dm_${participants[0]}__${participants[1]}`;
   }
 
   function remoteConversationPath(chatId) {
@@ -187,7 +280,10 @@
     };
     remoteChatQuery.on('value', remoteChatHandler, error => {
       console.error('Realtime chat listener error:', error);
-      toast('Could not receive messages. Check Firebase database rules.');
+      firebaseIssue = explainFirebaseError(error);
+      firebaseNetworkOnline = false;
+      if (currentView === 'chat' && String(activeChat) === String(chatId)) renderChat();
+      toast(`Chat could not load: ${firebaseIssue}`);
     });
   }
 
@@ -210,27 +306,31 @@
     };
     remoteNotificationsQuery.on('value', remoteNotificationsHandler, error => {
       console.error('Realtime notification listener error:', error);
-      toast('Message alerts could not load.');
+      firebaseIssue = explainFirebaseError(error);
+      firebaseNetworkOnline = false;
+      if (currentView === 'chat' && activeChat !== 'notes') renderChat();
+      toast(`Message alerts could not load: ${firebaseIssue}`);
     });
   }
 
   async function sendRemoteNotifications(chatId, message) {
-    if (!firebaseReady || !currentMember || chatId === 'notes') return;
+    if (!firebaseReady || !currentMember || chatId === 'notes') return { ok: false, skipped: true };
     const recipientIds = chatId === 'group'
       ? members.filter(member => member.id !== currentMember.id).map(member => member.id)
-      : [chatId];
-    const recipientChatId = chatId === 'group' ? 'group' : currentMember.id;
-    const preview = message.body || (message.gif_url ? 'Sent A GIF' : 'Sent A Photo');
-    await Promise.all(recipientIds.map(recipientId => {
+      : [String(chatId)];
+    const recipientChatId = chatId === 'group' ? 'group' : String(currentMember.id);
+    const preview = message.body || (message.gif_url ? 'Sent a GIF' : 'Sent a photo');
+    const writes = recipientIds.map(recipientId => {
       const ref = firebaseDb.ref(`sexysix/notifications/${recipientId}`).push();
-      return ref.set({
-        sender_id: currentMember.id,
-        chat_id: recipientChatId,
-        body: String(preview).slice(0, 100),
-        created_at: message.created_at,
-        read: false
-      });
-    }));
+      return ref.set({ sender_id: currentMember.id, chat_id: recipientChatId, body: String(preview).slice(0, 100), created_at: message.created_at, read: false });
+    });
+    const results = await Promise.allSettled(writes);
+    const failed = results.filter(result => result.status === 'rejected');
+    if (failed.length) {
+      console.warn('Some message notifications could not be delivered:', failed.map(item => item.reason));
+      return { ok: false, failed: failed.length };
+    }
+    return { ok: true };
   }
 
   let mediaDbPromise;
@@ -276,31 +376,55 @@
   const fmtTime = date => { try { return new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit'}).format(new Date(date)); } catch { return ''; } };
   const timeAgo = date => { const mins=Math.max(0,Math.floor((Date.now()-new Date(date).getTime())/60000)); if(mins<1)return 'just now'; if(mins<60)return `${mins}m ago`; const h=Math.floor(mins/60);if(h<24)return `${h}h ago`;return `${Math.floor(h/24)}d ago`; };
   const statHours = seconds => { const n = Math.max(0, Number(seconds||0))/3600; return n < 10 ? n.toFixed(1) : Math.round(n).toLocaleString(); };
-  const isMemberOnline = id => Number(presenceMap[String(id)] || 0) > 0 && (Date.now() - Number(presenceMap[String(id)])) < PRESENCE_TTL;
-  const avatar = (m, cls='') => `<div class="avatar ${cls} ${isMemberOnline(m.id)?'is-online':''}" data-member-id="${escapeHtml(m.id)}" style="--avatar-bg:${escapeHtml(m.colour||'#4b3450')}">${m.avatar_url ? `<img src="${escapeHtml(m.avatar_url)}" alt="">` : escapeHtml(m.initials || initials(m.display_name))}</div>`;
+  const isMemberOnline = id => {
+    const value = presenceMap[String(id)];
+    return value === true || (Number(value) > 0 && (Date.now() - Number(value)) < PRESENCE_TTL);
+  };
+  const avatar = (m, cls='') => {
+    const online = isMemberOnline(m.id);
+    const status = online ? 'Online' : 'Offline';
+    return `<div class="avatar ${cls} ${online?'is-online':'is-offline'}" data-member-id="${escapeHtml(m.id)}" data-presence="${online?'online':'offline'}" title="${escapeHtml(m.display_name)} · ${status}" aria-label="${escapeHtml(m.display_name)} · ${status}" style="--avatar-bg:${escapeHtml(m.colour||'#4b3450')}">${m.avatar_url ? `<img src="${escapeHtml(m.avatar_url)}" alt="">` : escapeHtml(m.initials || initials(m.display_name))}</div>`;
+  };
 
   function readPresenceMap() {
-    try { presenceMap = JSON.parse(localStorage.getItem(PRESENCE_KEY) || '{}') || {}; }
-    catch { presenceMap = {}; }
+    try { localPresenceMap = JSON.parse(localStorage.getItem(PRESENCE_KEY) || '{}') || {}; }
+    catch { localPresenceMap = {}; }
+    mergePresenceMaps();
     return presenceMap;
   }
   function refreshPresenceMarkers() {
     document.querySelectorAll('.avatar[data-member-id]').forEach(node => {
-      node.classList.toggle('is-online', isMemberOnline(node.dataset.memberId));
+      const online = isMemberOnline(node.dataset.memberId);
+      node.classList.toggle('is-online', online);
+      node.classList.toggle('is-offline', !online);
+      node.dataset.presence = online ? 'online' : 'offline';
+      const name = getMember(node.dataset.memberId).display_name;
+      node.title = `${name} · ${online ? 'Online' : 'Offline'}`;
+      node.setAttribute('aria-label', `${name} · ${online ? 'Online' : 'Offline'}`);
     });
+    const topbar = $('topbarAvatar');
+    if (topbar && currentMember) {
+      const online = isMemberOnline(currentMember.id);
+      topbar.classList.toggle('is-online', online);
+      topbar.classList.toggle('is-offline', !online);
+      topbar.title = `My profile · ${online ? 'Online' : 'Offline'}`;
+      topbar.setAttribute('aria-label', `My profile · ${online ? 'Online' : 'Offline'}`);
+    }
   }
   function pulsePresence() {
     if (!currentMember) return;
     readPresenceMap();
     const now = Date.now();
-    Object.keys(presenceMap).forEach(id => { if (!Number(presenceMap[id]) || now - Number(presenceMap[id]) > PRESENCE_TTL) delete presenceMap[id]; });
-    if (document.visibilityState === 'visible') presenceMap[currentMember.id] = now;
-    try { localStorage.setItem(PRESENCE_KEY, JSON.stringify(presenceMap)); } catch {}
-    refreshPresenceMarkers();
+    Object.keys(localPresenceMap).forEach(id => { if (!Number(localPresenceMap[id]) || now - Number(localPresenceMap[id]) > PRESENCE_TTL) delete localPresenceMap[id]; });
+    if (document.visibilityState === 'visible') localPresenceMap[currentMember.id] = now;
+    try { localStorage.setItem(PRESENCE_KEY, JSON.stringify(localPresenceMap)); } catch {}
+    mergePresenceMaps();
+    if (firebaseReady) startFirebasePresence();
   }
   function startPresenceTicker() {
     if (presenceTimer) clearInterval(presenceTimer);
     pulsePresence();
+    if (firebaseReady) startFirebasePresence();
     presenceTimer = window.setInterval(pulsePresence, 15000);
   }
   function stopPresenceTicker() {
@@ -308,10 +432,11 @@
     presenceTimer = null;
     if (currentMember) {
       readPresenceMap();
-      delete presenceMap[currentMember.id];
-      try { localStorage.setItem(PRESENCE_KEY, JSON.stringify(presenceMap)); } catch {}
+      delete localPresenceMap[currentMember.id];
+      try { localStorage.setItem(PRESENCE_KEY, JSON.stringify(localPresenceMap)); } catch {}
     }
-    refreshPresenceMarkers();
+    stopFirebasePresence();
+    mergePresenceMaps();
   }
   const toast = (message) => { const root=$('toastRoot'); if(!root)return; const el=document.createElement('div');el.className='toast';el.textContent=message;root.appendChild(el);setTimeout(()=>el.remove(),2800); };
   function unreadNotifications(memberId=currentMember?.id) {
@@ -388,6 +513,7 @@
     $('topbarAvatar').style.backgroundSize='cover';
     $('topbarAvatar').style.backgroundPosition='center';
     $('yearNow').textContent=new Date().getFullYear();
+    document.body.dataset.memberId=currentMember.id;
     $('myAvatar').dataset.memberId=currentMember.id;
     startPresenceTicker();
     renderSidebar(); renderRail(); renderView(); refreshNotificationBadge(); startActivityTicker();
@@ -401,6 +527,7 @@
     removeSessionValue(SESSION_KEY);
     if(activeTicker){clearInterval(activeTicker);activeTicker=null;}
     currentMember=null;
+    delete document.body.dataset.memberId;
     window.history.replaceState({},'',window.location.pathname+window.location.search);
     showEntry(previous);
   }
@@ -422,6 +549,7 @@
     if (currentView === 'chat') return `#/chat/${encodeURIComponent(activeChat || 'group')}`;
     if (currentView === 'brocode') return '#/bro-code';
     if (currentView === 'snake') return '#/snake';
+    if (currentView === 'blockblast') return '#/block-blast';
     if (currentView === 'gallery') return '#/memory-wall';
     return '#/home';
   }
@@ -446,6 +574,7 @@
     }
     if (section === 'bro-code' || section === 'brocode') { setView('brocode', 'The Bro Code', {skipHistory:true}); return; }
     if (section === 'snake') { setView('snake', 'Snake', {skipHistory:true}); return; }
+    if (section === 'block-blast' || section === 'blockblast') { setView('blockblast', 'Block Blast', {skipHistory:true}); return; }
     if (section === 'chat') {
       const candidate = parts[1] || 'group';
       activeChat = candidate === 'notes' || candidate === 'group' || seedMembers.some(m => m.id === candidate) ? candidate : 'group';
@@ -462,9 +591,10 @@
 
   function setView(view, title, options = {}) {
     if(currentView==='snake' && view!=='snake') stopSnakeLoop();
+    if(currentView==='blockblast' && view!=='blockblast') window.SexySixBlockBlast?.destroy();
     currentView=view;
     document.querySelectorAll('.nav-item[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
-    $('topbarTitle').textContent=title || ({home:'Home',gallery:'Memory wall',brocode:'The Bro Code',snake:'Snake',chat:'Messages',profile:'Profile'}[view]||'Home');
+    $('topbarTitle').textContent=title || ({home:'Home',gallery:'Memory wall',brocode:'The Bro Code',snake:'Snake',blockblast:'Block Blast',chat:'Messages',profile:'Profile'}[view]||'Home');
     if (!options.skipHistory) writeRouteState('push');
     renderView();
     if(view==='chat' && firebaseReady && activeChat!=='notes') setupRemoteChatListener(activeChat);
@@ -478,6 +608,7 @@
     else if(currentView==='gallery') renderGallery();
     else if(currentView==='brocode') renderBroCode();
     else if(currentView==='snake') renderSnakeGame();
+    else if(currentView==='blockblast') window.SexySixBlockBlast?.render();
     else if(currentView==='chat') renderChat();
     else if(currentView==='profile') renderProfile(profileTarget || currentMember.id);
   }
@@ -835,12 +966,19 @@
       ${contacts}
       <button class="chat-list-person ${isGroup?'active':''}" data-chat="group"><div class="group-chat-icon">✳</div><span><b>Group Chat</b><small>Six Members</small></span></button>
       </aside><section class="chat-window"><header class="chat-window-head">${isGroup?'<div class="group-chat-icon">✳</div>':avatar(target)}<div><b>${isGroup?'Group Chat':(isNotes?'Personal Notes':escapeHtml(target.display_name))}</b>${isGroup?`<small class="group-participants">${escapeHtml(groupNames)}</small>`:(isNotes?'<small>Your Private Notes</small>':'<small>Direct Message</small>')}</div></header>
-      ${!firebaseReady&&!isNotes?'<div class="chat-sync-note">Cross-device messaging is not connected yet. Add your Firebase project details in <code>config.js</code> to share chats between devices.</div>':''}
+      ${!isNotes?((!firebaseReady || !firebaseNetworkOnline)?`<div class="chat-sync-note"><b>Live messaging is offline.</b> ${escapeHtml(firebaseIssue || (firebaseReady ? 'Waiting for Firebase Realtime Database connection.' : 'Configure Firebase to enable shared chats.'))} <span>DMs and Group Chat will only send when this status is connected.</span><button type="button" id="retryFirebase" class="chat-sync-retry">RETRY CONNECTION</button></div>`:'<div class="chat-sync-ready"><i></i> Live messages connected</div>'):''}
       <div id="chatMessages" class="chat-messages">${msgs.map(renderMessage).join('') || '<div class="empty-state"><b>No messages yet.</b> Say something.</div>'}</div>
       <form id="chatForm" class="chat-composer"><button class="chat-tool-button" type="button" id="emojiButton" title="Emoji">☺</button><button class="chat-tool-button" type="button" id="gifButton" title="GIFs">GIF</button><input id="chatInput" class="chat-input" placeholder="${isNotes?'Write A Note To Yourself…':'Write A Message…'}" autocomplete="off"><button class="send-button" type="submit">SEND ↗</button>
       <div id="emojiPanel" class="emoji-panel hidden"><div class="emoji-grid">${EMOJIS.map(em=>`<button class="emoji-choice" type="button" data-emoji="${em}">${em}</button>`).join('')}</div></div>
       <div id="gifPanel" class="gif-panel hidden"><input id="gifSearch" class="search-input" placeholder="Search GIFs…"><div class="gif-results" id="gifResults"></div><div class="gif-attribution">GIF search powered by GIPHY</div></div></form></section></div>`;
     $('chatForm').addEventListener('submit',sendMessage);
+    $('retryFirebase')?.addEventListener('click', async () => {
+      const button = $('retryFirebase'); button.disabled = true; button.textContent = 'CONNECTING…';
+      const connected = await connectFirebase();
+      if (connected) { setupRemoteNotificationsListener(); startFirebasePresence(); toast('Live messaging connected.'); }
+      else toast(firebaseIssue);
+      renderChat();
+    });
     $('chatInput').addEventListener('input',e=>{
       const input=e.target,start=input.selectionStart,end=input.selectionEnd;
       const changed=titleCaseWords(input.value);
@@ -866,7 +1004,7 @@
 
   async function openChat(id) {
     if(String(id)===String(currentMember.id)){profileTarget=currentMember.id;profileTab='posted';setView('profile','Profile');return;}
-    activeChat=id;if(isLive)await loadMessages();setView('chat',id==='notes'?'Personal Notes':'Messages');
+    activeChat=id;setView('chat',id==='notes'?'Personal Notes':'Messages');
   }
 
 
@@ -882,43 +1020,60 @@
 
   async function sendMessage(e) {
     e.preventDefault();
-    const text=titleCaseWords($('chatInput').value.trim());
-    if(!text&&!selectedGif)return;
-    const message={id:'local-'+Date.now(),sender_id:currentMember.id,body:text,gif_url:selectedGif,created_at:new Date().toISOString()};
-    const storageKey=activeChat==='notes'?`notes:${currentMember.id}`:(activeChat==='group'?'group':dmConversationKey(currentMember.id,activeChat));
+    const text = titleCaseWords($('chatInput').value.trim());
+    if (!text && !selectedGif) return;
+    const isNotes = activeChat === 'notes';
+    if (!isNotes && (!firebaseReady || !firebaseNetworkOnline)) {
+      toast(firebaseReady ? 'Message not sent. Waiting for the shared database connection.' : 'Message not sent. Live messaging needs Firebase setup first.');
+      const notice = document.querySelector('.chat-sync-note');
+      if (notice) notice.classList.add('is-attention');
+      return;
+    }
 
-    if (firebaseReady && activeChat !== 'notes') {
+    const message = { id: 'local-' + Date.now(), sender_id: currentMember.id, body: text, gif_url: selectedGif, created_at: new Date().toISOString() };
+    const storageKey = isNotes ? `notes:${currentMember.id}` : (activeChat === 'group' ? 'group' : dmConversationKey(currentMember.id, activeChat));
+
+    if (isNotes) {
+      const list = chatMessages[storageKey] || (chatMessages[storageKey] = []);
+      list.push(message);
+    } else {
       try {
-        const ref = firebaseDb.ref(remoteConversationPath(activeChat)).push();
+        const path = remoteConversationPath(activeChat);
+        if (!path) throw new Error('Conversation path could not be resolved.');
+        const ref = firebaseDb.ref(path).push();
         const remoteMessage = {
           sender_id: currentMember.id,
           sender_name: currentMember.display_name,
           body: text || '',
           gif_url: selectedGif || '',
-          created_at: message.created_at
+          created_at: firebase.database.ServerValue.TIMESTAMP,
+          client_created_at: message.created_at
         };
         await ref.set(remoteMessage);
         message.id = ref.key;
-        await sendRemoteNotifications(activeChat, message);
+        message.created_at = message.created_at;
+        const list = chatMessages[storageKey] || (chatMessages[storageKey] = []);
+        list.push(message);
+        sendRemoteNotifications(activeChat, message).then(result => {
+          if (result && result.ok === false && !result.skipped) console.warn('Message was sent, but a notification could not be delivered.');
+        }).catch(error => console.warn('Message was sent, but notification writing failed:', error));
       } catch (error) {
         console.error('Message send failed:', error);
-        toast('Message did not send. Check your Firebase connection and rules.');
+        firebaseIssue = explainFirebaseError(error);
+        if (String(error?.code || '').toLowerCase().includes('permission')) firebaseNetworkOnline = false;
+        toast(`Message not sent: ${firebaseIssue}`);
+        renderChat();
         return;
       }
-    } else {
-      const list=chatMessages[storageKey]||(chatMessages[storageKey]=[]);
-      list.push(message);
-      if(activeChat!=='notes') addMessageNotifications(activeChat,message);
-      if(activeChat!=='notes') toast('Saved In This Browser Only — Connect Firebase To Share Across Devices.');
     }
 
     saveLocalState();
-    selectedGif=null;
-    $('chatInput').value='';
+    selectedGif = null;
+    $('chatInput').value = '';
     $('emojiPanel').classList.add('hidden');
     $('gifPanel').classList.add('hidden');
-    if (firebaseReady && activeChat !== 'notes') setupRemoteChatListener(activeChat);
-    else renderChat();
+    renderChat();
+    if (!isNotes && firebaseReady) setupRemoteChatListener(activeChat);
   }
 
   function togglePanel(id){const other=id==='emojiPanel'?'gifPanel':'emojiPanel';$(other).classList.add('hidden');$(id).classList.toggle('hidden');}
@@ -1047,8 +1202,8 @@
       const connected=await connectFirebase();
       setSessionValue(SESSION_KEY,currentMember.id);
       showApp();
-      if(connected){setupRemoteNotificationsListener();toast('Connected — Messages Sync Across Devices.');}
-      else toast('Firebase Not Set Up — Messages Stay In This Browser.');
+      if(connected){setupRemoteNotificationsListener();toast('Firebase configured — connecting shared messages…');}
+      else toast('Live messages are not configured yet.');
       writeRouteState('replace');
     });
     $('togglePassword').addEventListener('click',()=>{

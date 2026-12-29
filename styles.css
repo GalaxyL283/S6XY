@@ -1093,9 +1093,11 @@ body::after{
 .profile-mini:hover,.icon-button:hover,.topbar-avatar:hover{border-color:#E94560!important}
 .group-chat-icon,.notes-icon{background:#0F3460!important;color:#F9F9F9!important}
 .avatar{position:relative!important;overflow:visible!important;border-color:rgba(249,249,249,.42)!important}
+.avatar{overflow:visible!important}
 .avatar img{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%;overflow:hidden}
-.avatar::after{content:"";display:none;position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border-radius:50%;background:#E94560;border:2px solid #16213E;box-shadow:0 0 0 1px rgba(249,249,249,.25);z-index:5}
-.avatar.is-online::after{display:block}
+.avatar::after{content:"";display:block;position:absolute;right:-2px;bottom:-2px;width:11px;height:11px;border-radius:50%;background:#E94560;border:2px solid #16213E;box-shadow:0 0 0 1px rgba(249,249,249,.25);z-index:5}
+.avatar.is-online::after{background:#25C46A}
+.avatar.is-offline::after{background:#E94560}
 .online-dot{background:#E94560!important;box-shadow:0 0 0 3px rgba(233,69,96,.14)!important}
 .notes-link{background:#16213E!important;border:1px solid rgba(249,249,249,.12)!important;color:#F9F9F9!important}
 .notes-icon{width:27px;height:27px;border-radius:8px;display:grid;place-items:center;font-size:15px;flex:0 0 auto}
@@ -1187,7 +1189,7 @@ body::after{
   .nav-icon{font-size:16px!important}
 }
 .topbar-avatar{position:relative!important}
-.topbar-avatar::after{content:"";position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border-radius:50%;background:#E94560;border:2px solid #16213E}
+.topbar-avatar::after{content:"";position:absolute;right:-2px;bottom:-2px;width:10px;height:10px;border-radius:50%;background:#E94560;border:2px solid #16213E;z-index:5}.topbar-avatar.is-online::after{background:#25C46A}.topbar-avatar.is-offline::after{background:#E94560}
 
 @media(min-width:1201px){.main-app{grid-template-columns:238px minmax(0,1fr)!important;max-width:1380px!important}}
 
@@ -1249,3 +1251,7 @@ body::after{
   .home-logo-mark{width:66px;height:66px}
   .snake-game-card{width:100%}
 }
+
+.chat-sync-ready{display:flex;align-items:center;gap:7px;margin:0 0 10px;padding:8px 11px;border-radius:8px;background:rgba(37,196,106,.09);color:#8ce0ad;font-size:10px}.chat-sync-ready i{width:7px;height:7px;border-radius:50%;background:#25C46A;box-shadow:0 0 0 3px rgba(37,196,106,.12)}.chat-sync-note span{display:block;margin-top:4px}.chat-sync-note.is-attention{border-color:#E94560}.chat-sync-retry{margin-top:9px;padding:7px 10px;border:1px solid rgba(233,69,96,.55);border-radius:7px;background:#16213E;color:#F9F9F9;font-size:9px;font-weight:800;letter-spacing:.7px;cursor:pointer}.chat-sync-retry:disabled{opacity:.55;cursor:wait}
+
+.avatar.is-online::after{background:#25C46A}

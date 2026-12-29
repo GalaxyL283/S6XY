@@ -1,50 +1,55 @@
-# SEXY SIX — Midnight Regal Edition
+# SEXYSIX — Messaging + Block Blast Update
 
-A six-member social space. This GitHub-ready folder includes the website interface, supplied logo, group photograph, 38 Memory Wall photos, and the latest Snake/notification features.
+This repository contains the SEXYSIX website, existing Snake game, a new Block Blast game, Memory Wall photos, and Firebase Realtime Database integration for shared messaging and online presence.
 
-## What's new in this build
+## Block Blast
 
-- **Bigger logo:** enlarged entry-page, sidebar, and homepage logo placements.
-- **Bigger Snake game:** the game board is 487px wide at desktop sizes (67px wider than the previous 420px board), and scales to fit smaller screens.
-- **Cross-device messaging:** direct messages and the group chat use Firebase Realtime Database when configured. Both members in a DM use the same sorted conversation key, so messages sent by either person appear in one shared thread. New messages are delivered through realtime listeners.
-- **Message alerts:** recipient-specific notification records sync through Firebase and update the home-screen notification count.
-- **Personal Notes:** remain local to the current browser/member and are not uploaded to the shared messages database.
+- Eight-by-eight board and three-piece batch dock.
+- 29 fixed-orientation polyomino archetypes.
+- Adaptive piece weighting based on board density.
+- DFS lookahead to select a playable three-piece batch, with a small-piece fallback.
+- Pointer/touch drag placement, ghost preview, line-clear preview, and keyboard controls.
+- Row/column clearing, score bonuses, streak multipliers, all-clear bonus, particles, and generated audio.
+- High score, best streak, and games played saved locally per selected member.
+- The game module uses its own navy/sage/gold surface palette; the rest of SEXYSIX keeps its existing theme.
 
-## Set up cross-device messages (required once)
+## Why your DMs were not connecting
 
-The project uses Firebase Realtime Database for message and notification sync. A static GitHub Pages site cannot share messages between separate devices using `localStorage`; it needs a shared database service.
+The previous package still shipped placeholder values in `config.js`. With placeholders, the website cannot connect to a shared database, so it cannot deliver messages between different devices. Browser `localStorage` is private to one browser profile and is not a shared message server.
 
-1. Open the [Firebase Console](https://console.firebase.google.com/) and create a project.
-2. Add a **Web App** in Project settings and copy its web configuration values.
-3. In **Authentication → Sign-in method**, enable **Anonymous** sign-in. The site uses this to establish an authenticated Firebase session.
-4. In **Build → Realtime Database**, create a database and copy its database URL.
-5. Open `config.js` and replace the placeholder values inside `FIREBASE_CONFIG` with your Web App values:
-   - `apiKey`
-   - `authDomain`
-   - `databaseURL`
-   - `projectId`
-   - `appId`
-6. In Realtime Database → **Rules**, paste the contents of `firebase-database.rules.json` and publish the rules.
-7. Commit and push `config.js`, `index.html`, `app.js`, `styles.css`, and `firebase-database.rules.json` to GitHub Pages.
-8. Open the published website on two different devices, sign in as two different members, and test a direct message in both directions. Group messages should appear for all six member profiles.
+This update makes that state explicit: DMs and Group Chat will not claim a message was sent when Firebase is unavailable. A visible chat banner explains the reason and includes a Retry Connection button.
 
-The Firebase Web App configuration is intended to be included in a browser app. Do not put service-account keys or other server secrets in `config.js`.
+## One-time Firebase setup required for cross-device messaging
 
-## Important access and privacy note
+1. Open Firebase Console and create a project.
+2. Add a Web App and copy the configuration object from Project settings.
+3. In Firebase Authentication, enable the **Anonymous** sign-in provider.
+4. Create a **Realtime Database** and copy its exact database URL.
+5. Paste the Web App values into `S6XY-main/config.js`, replacing every `PASTE_` and `YOUR_` placeholder.
+6. In Realtime Database → Rules, publish the contents of `firebase-database.rules.json`.
+7. Push the updated repository to GitHub Pages and reload the site.
+8. Sign in on two separate devices as two different members. The chat header should show **Live messages connected**. Send one DM each way, then test Group Chat.
 
-The shared `SEXYSIX1` entry password is still a browser-side convenience gate. Firebase anonymous authentication means anyone who can load the public site and complete its client-side gate can obtain an anonymous session; the included rules then permit authenticated sessions to read and write the SEXYSIX data. This is useful for a small trusted test group, but it is **not strong six-person privacy or identity verification**. Anyone who knows how the public app works could impersonate a member or access the database. Do not upload sensitive messages or photos. For real privacy, use individual accounts and server-enforced member authorization.
+Official setup references:
+- Firebase Realtime Database web setup: https://firebase.google.com/docs/database/web/start
+- Firebase anonymous authentication: https://firebase.google.com/docs/auth/web/anonymous-auth
+- Firebase presence and disconnect handling: https://firebase.google.com/docs/database/web/offline-capabilities
 
-If Firebase is not configured, the site deliberately falls back to browser-local messages and displays a notice in chat explaining that messages are not syncing across devices. This avoids falsely suggesting that local browser storage is shared.
+## Online / offline indicators
+
+Avatar dots are red when a member is offline and green when a live Firebase presence connection exists. The app uses Firebase's `.info/connected` and server-side `onDisconnect()` cleanup. Without Firebase setup, only same-browser presence fallback is available, so the other devices cannot be accurately shown online.
+
+## Security note
+
+The shared `SEXYSIX1` entry password is checked in browser-side JavaScript and is not secure authentication. Firebase anonymous auth provides a database session, not proof that a selected profile belongs to a particular friend. The included rules therefore support a trusted-group prototype; anyone who can load the public website and obtain an anonymous session may impersonate a member. Do not use this setup for sensitive conversations. Strong private membership requires individual accounts and server-enforced authorization.
 
 ## Run locally
 
 1. Extract the ZIP.
 2. Open the `S6XY-main` folder.
-3. On Windows, double-click `start-preview.bat`.
-4. Or run `python -m http.server 8000` from this folder.
-5. Open `http://localhost:8000`.
-6. Select one of the six members and enter the shared entry code `SEXYSIX1`.
+3. Run `start-preview.bat` on Windows, or `python -m http.server 8000`.
+4. Visit `http://localhost:8000`.
 
-## Remaining local-only features
+## Browser-local features
 
-Posts, likes, comments, reposts, profile edits, uploaded/cropped photos, Memory Wall additions, Personal Notes, Bro Code entries, online indicators, and Snake best scores remain local to each browser in this edition. The Firebase integration added here synchronizes **direct/group messages and their message notifications** only.
+Posts, likes, comments, reposts, profile edits, personal notes, Bro Code entries, image uploads, and game scores are stored in the current browser. Shared DMs, group chat, message notifications, and online presence require the Firebase setup above.

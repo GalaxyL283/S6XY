@@ -12,6 +12,15 @@
         "$memberId": {
           ".indexOn": ["created_at"]
         }
+      },
+      "presence": {
+        "$memberId": {
+          "connections": {
+            "$connectionId": {
+              ".validate": "newData.isBoolean() || newData.hasChild('connected_at')"
+            }
+          }
+        }
       }
     }
   }
