@@ -210,31 +210,35 @@
   }
 
   function renderHome() {
-    const girls=members.filter(m=>m.side==='girls');
-    const boys=members.filter(m=>m.side==='boys');
     const feed=posts.slice().sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+    const faceHotspots = [
+      {id:'anisha', name:'Anisha', x:'50.5%', y:'20.5%'},
+      {id:'dhivi', name:'Dhivi', x:'61.7%', y:'25.5%'},
+      {id:'maya', name:'Maya', x:'79.5%', y:'39%'},
+      {id:'adhita', name:'Adhita', x:'29.7%', y:'69.5%'},
+      {id:'anirudh', name:'Anirudh', x:'53.5%', y:'67%'},
+      {id:'rishit', name:'Rishit', x:'64.7%', y:'63.5%'}
+    ];
     $('viewRoot').innerHTML=`
-      <section class="home-hero">
-        <div class="home-hero-content">
-          <div class="eyebrow">THE SIX MEMBERS CLUB</div>
-          <h1 class="hero-title">SEXY SIX</h1>
-          <p class="hero-subtitle">SIX FRIENDS. ONE SHARED SPACE.</p>
-          <a class="anthem-link" href="https://www.youtube.com/watch?v=rp-Ob1lPF9o" target="_blank" rel="noopener noreferrer">THE SIX ANTHEM ↗</a>
-          <div class="group-photo-placeholder" id="groupPhotoSlot"><span class="photo-placeholder-icon">▧</span><b>THE GROUP PHOTO GOES HERE</b><small>Your six-person photo goes here</small></div>
-          <div class="member-balance">
-            <div class="member-side"><div class="member-side-label">THE GIRLS</div>${girls.map(m=>memberFace(m)).join('')}</div>
-            <div class="member-center-mark"><div class="brand-mark"><span>S</span></div><small>THE ORIGINAL SIX</small></div>
-            <div class="member-side"><div class="member-side-label">THE BOYS</div>${boys.map(m=>memberFace(m)).join('')}</div>
+      <section class="home-hero home-hero-casual">
+        <div class="hero-head-row"><div class="eyebrow">THE GROUP CHAT ESCAPED ITS PHONE</div><span class="hero-badge">6 people · 1 brain cell</span></div>
+        <h1 class="hero-title">SEXY SIX<span class="hero-title-mark">✳</span></h1>
+        <p class="hero-subtitle">six friends. questionable decisions. excellent photo evidence.</p>
+        <div class="group-description"><span class="group-description-label">GROUP DESCRIPTION</span><a href="https://www.youtube.com/watch?v=rp-Ob1lPF9o" target="_blank" rel="noopener noreferrer">https://www.youtube.com/watch?v=rp-Ob1lPF9o <b>↗</b></a></div>
+        <figure class="group-photo-card">
+          <div class="group-photo-stage">
+            <img class="group-photo-image" src="assets/sexysix-group-photo.webp" alt="The six SEXYSIX friends together" loading="eager">
+            ${faceHotspots.map(f=>`<button class="face-hotspot face-${f.id}" style="left:${f.x};top:${f.y}" data-profile="${f.id}" title="Open ${f.name}'s profile" aria-label="Open ${f.name}'s profile"><span class="face-hotspot-ring">↗</span><span class="face-hotspot-label">${f.name}</span></button>`).join('')}
           </div>
-        </div>
+          <figcaption><span>↑</span> tap someone's face to open their profile. yes, we made this a feature.</figcaption>
+        </figure>
+        <div class="home-member-shortcuts"><span>CAN'T FIND THEM?</span>${['anisha','dhivi','maya','adhita','anirudh','rishit'].map(id=>{const m=getMember(id);return `<button type="button" data-profile="${id}">${escapeHtml(m.display_name)}</button>`;}).join('')}</div>
       </section>
-      <div class="section-top"><div><div class="eyebrow">FRESH FROM THE GROUP CHAT</div><h2 class="section-heading">The latest chaos</h2></div><button class="button button-secondary" id="composePostButton">＋ New post</button></div>
-      <div class="composer-card">${avatar(currentMember)}<button class="composer-trigger" id="composerTrigger">Drop a thought, photo, or questionable life update…</button></div>
-      <div class="feed-list">${feed.length?feed.map(renderPost).join(''):'<div class="empty-state"><b>It is suspiciously quiet.</b>Make the first post and ruin the silence.</div>'}</div>`;
+      <div class="section-top"><div><div class="eyebrow">FRESH NONSENSE</div><h2 class="section-heading">What's everyone doing?</h2></div><button class="button button-secondary" id="composePostButton">＋ Post something</button></div>
+      <div class="composer-card">${avatar(currentMember)}<button class="composer-trigger" id="composerTrigger">Say something. Make it everyone's problem.</button></div>
+      <div class="feed-list">${feed.length?feed.map(renderPost).join(''):'<div class="empty-state"><b>It\'s quiet in here.</b> Someone go first. Make it weird.</div>'}</div>`;
     $('composePostButton').addEventListener('click',openPostComposer); $('composerTrigger').addEventListener('click',openPostComposer);
   }
-
-  function memberFace(m) { return `<button class="member-face" data-chat="${escapeHtml(m.id)}" title="Open ${escapeHtml(m.display_name)}'s chat">${avatar(m)}<span>${escapeHtml(m.display_name)}</span></button>`; }
 
   function renderPost(p) {
     const m=getMember(p.author_id); const targetPostId=p.original_id||p.id; const liked=isLive?liveLikedIds.has(String(targetPostId)):demoLikes.has(`${currentMember.id}:${targetPostId}`);

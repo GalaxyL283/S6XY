@@ -4,8 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#111214" />
-  <meta name="description" content="SEXYSIX — six friends, one shared corner of the internet." />
-  <title>SEXYSIX — Members Club</title>
+  <meta name="description" content="SEXYSIX — six friends, questionable decisions, and the group chat escaped its phone." />
+  <title>SEXYSIX — The Group Chat</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -18,9 +18,9 @@
     <div class="entry-shell">
       <section class="entry-intro">
         <div class="entry-brand-mark">S</div>
-        <div class="entry-overline">THE SIX MEMBERS CLUB</div>
+        <div class="entry-overline">THE GROUP CHAT ESCAPED ITS PHONE</div>
         <h1>SEXY<span>SIX</span></h1>
-        <p class="entry-tagline">Six people. One shared corner of the internet.</p>
+        <p class="entry-tagline">Six friends. Absolutely no adult supervision.</p>
         <div class="entry-roster">
           <div class="entry-roster-label">THE LINE-UP</div>
           <div class="entry-roster-grid">
@@ -31,11 +31,11 @@
         <a class="entry-anthem" href="https://www.youtube.com/watch?v=rp-Ob1lPF9o" target="_blank" rel="noopener noreferrer">PLAY THE SIX ANTHEM <span>↗</span></a>
       </section>
       <section class="entry-card">
-        <div class="entry-card-top"><span class="entry-kicker">MEMBERS ONLY</span><span class="entry-status"><i></i> ENTRY OPEN</span></div>
-        <h2>Come on in.</h2>
-        <p class="entry-copy">Pick your name and enter the shared club password.</p>
+        <div class="entry-card-top"><span class="entry-kicker">ALRIGHT, WHO ARE YOU?</span><span class="entry-status"><i></i> DOOR IS OPEN</span></div>
+        <h2>Get in here.</h2>
+        <p class="entry-copy">Pick your name, type the code, and pretend to behave.</p>
         <form id="entryForm" class="entry-form">
-          <label for="entryName">YOUR NAME</label>
+          <label for="entryName">WHO ARE YOU?</label>
           <select id="entryName" required>
             <option value="" selected disabled>Choose your profile</option>
             <option value="anirudh">Anirudh</option>
@@ -45,16 +45,16 @@
             <option value="rishit">Rishit</option>
             <option value="maya">Maya</option>
           </select>
-          <label for="entryPassword">SHARED PASSWORD</label>
-          <div class="password-wrap"><input id="entryPassword" type="password" autocomplete="current-password" placeholder="Enter the club password" required /><button type="button" id="togglePassword" aria-label="Show password">SHOW</button></div>
+          <label for="entryPassword">THE SECRET CODE</label>
+          <div class="password-wrap"><input id="entryPassword" type="password" autocomplete="current-password" placeholder="You know the one…" required /><button type="button" id="togglePassword" aria-label="Show password">SHOW</button></div>
           <p id="entryError" class="entry-error" role="alert"></p>
-          <button class="entry-submit" type="submit">ENTER SEXYSIX <span>↗</span></button>
+          <button class="entry-submit" type="submit">LET ME IN <span>↗</span></button>
         </form>
-        <div class="entry-footnote">ONE PASSWORD · SIX PROFILES · ZERO DRAMA (ALLEGEDLY)</div>
+        <div class="entry-footnote">SIX FRIENDS · ONE PASSWORD · ZERO MATURITY</div>
         <p class="entry-security-note">This is a lightweight browser-only entry gate, not secure authentication. Do not use it to protect sensitive photos or conversations.</p>
       </section>
     </div>
-    <div class="entry-bottom-line"><span>SEXYSIX / EST. 2026</span><span>THE OFFICIAL UNOFFICIAL CLUB</span></div>
+    <div class="entry-bottom-line"><span>SEXYSIX / EST. 2026</span><span>THE GROUP CHAT LOST SUPERVISION</span></div>
   </div>
 
   <div id="app" class="app-shell">
@@ -62,9 +62,9 @@
       <aside class="sidebar">
         <button class="brand-lockup sidebar-brand" data-view="home" aria-label="Go to home">
           <div class="brand-mark"><span>S</span></div>
-          <div><div class="brand-word">SEXY<span>SIX</span></div><div class="brand-kicker">THE SIX MEMBERS CLUB</div></div>
+          <div><div class="brand-word">SEXY<span>SIX</span></div><div class="brand-kicker">SIX FRIENDS · BAD IDEAS</div></div>
         </button>
-        <div class="sidebar-section-label">YOUR CORNER</div>
+        <div class="sidebar-section-label">YOUR LITTLE CORNER</div>
         <nav class="primary-nav" aria-label="Main navigation">
           <button class="nav-item active" data-view="home"><span class="nav-icon">⌂</span> Home</button>
           <button class="nav-item" data-view="gallery"><span class="nav-icon">▦</span> Memory wall <span class="nav-count">50+</span></button>
@@ -77,7 +77,7 @@
           </div>
         </nav>
         <div class="sidebar-bottom">
-          <div class="sidebar-status"><span class="online-dot"></span> SIX MEMBERS. ONE CLUB.</div>
+          <div class="sidebar-status"><span class="online-dot"></span> SIX FRIENDS. NO PLAN.</div>
           <button class="profile-mini" id="myProfileButton">
             <div class="avatar avatar-small" id="myAvatar">AN</div>
             <span class="profile-mini-copy"><b id="myDisplayName">Anirudh</b><small id="myUsername">@anirudh</small></span>
@@ -88,7 +88,7 @@
 
       <main class="main-column">
         <header class="topbar">
-          <div class="topbar-page"><span class="topbar-eyebrow">THE SIX MEMBERS CLUB</span><span id="topbarTitle">Home</span></div>
+          <div class="topbar-page"><span class="topbar-eyebrow">THE GROUP CHAT, BUT A WEBSITE</span><span id="topbarTitle">Home</span></div>
           <div class="topbar-actions">
             <div class="signed-in-label"><span>SIGNED IN AS</span><b id="topbarMemberLabel">Anirudh</b></div>
             <button class="icon-button" id="notificationsButton" aria-label="Notifications" title="Notifications">♧<span class="notification-dot"></span></button>
@@ -102,10 +102,10 @@
 
       <aside class="right-rail">
         <section class="rail-card now-card">
-          <div class="rail-card-heading"><span>THE CLUB</span><span class="live-pill"><i></i> SIX ONLINE (IN SPIRIT)</span></div>
-          <div class="club-stat"><strong>06</strong><span>members<br/>one shared space</span></div>
+          <div class="rail-card-heading"><span>THE SITUATION</span><span class="live-pill"><i></i> SIX ONLINE (IN SPIRIT)</span></div>
+          <div class="club-stat"><strong>06</strong><span>friends<br/>one shared brain cell</span></div>
           <div class="rail-rule"></div>
-          <div class="rail-small-row"><span>Today's mood</span><b>Unsupervised ✳</b></div>
+          <div class="rail-small-row"><span>Today's mood</span><b>Send help ✳</b></div>
         </section>
         <section class="rail-card birthdays-card">
           <div class="rail-card-heading"><span>THE ROSTER</span><span class="tiny-muted">01 — 06</span></div>
@@ -113,8 +113,8 @@
         </section>
         <section class="rail-quote-card">
           <div class="quote-mark">“</div>
-          <p>Six members.<br/>One shared brain cell.<br/><b>Currently missing.</b></p>
-          <span>— THE SIX, PROBABLY</span>
+          <p>Six friends.<br/>One shared brain cell.<br/><b>Still buffering.</b></p>
+          <span>— US, UNFORTUNATELY</span>
         </section>
       </aside>
     </div>

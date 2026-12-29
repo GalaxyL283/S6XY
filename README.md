@@ -1,44 +1,27 @@
-# SEXYSIX — Red / Charcoal Members Club
+# SEXYSIX — the group chat, but a website
 
-A refined, flat-colour version of SEXYSIX with a lightweight entry page and local browser storage.
+A casual six-person social-site demo with the group's photo as the homepage feature.
 
-## Entry page
+## What's in this build
 
-- Choose one of the six profiles: Anirudh, Anisha, Adhita, Dhivi, Rishit, or Maya.
-- Shared entry password: `SEXYSIX1`.
-- The selected member remains signed in for the current browser tab session. Use **SIGN OUT** to return to the entry page.
-- Password visibility toggle is included.
+- A lightweight entry screen with the six names and shared code `SEXYSIX1`.
+- The uploaded group photo on the homepage.
+- Clickable face hotspots: Anisha (top-left girl), Dhivi (top-middle girl with glasses), Maya (top-right girl), Adhita (bottom-left boy), Anirudh (bottom-middle boy with tilted head), and Rishit (bottom-right boy).
+- Each hotspot opens the matching member profile.
+- The YouTube URL is displayed as the group's description and opens in a new tab.
+- A gently animated, flat-line water/wind pattern behind the page.
+- Solid-colour cards, posts, chat panels and widgets for readability.
+- Existing profile, feed, memory wall, Wall of Shame, message, emoji and GIF UI interactions retained.
 
-## Important security limitation
-
-This is a static HTML/CSS/JavaScript site. The shared password is embedded in browser JavaScript and can be discovered or bypassed by anyone who inspects the site. It is only a casual entry screen, not secure authentication. Anyone who knows the shared password can select any member and impersonate them. Do not use this version for genuinely private messages, sensitive information, or photos that should not be public.
-
-## Local-only functionality
-
-Posts, likes, comments, reposts, profile edits, chat messages, Wall of Shame submissions and photos are saved in the visitor's browser. They do **not** sync between computers or phones because there is no shared backend in this build. Photos are stored in IndexedDB in that browser; metadata is stored in localStorage. Clearing browser site data may erase local content.
-
-## Included interactions
-
-- Entry / sign-out flow and password visibility toggle.
-- Home, Memory Wall, Wall of Shame and Messages navigation.
-- Six member profile pages and editable display name, username, bio (167-character limit) and avatar.
-- Original posts, likes, comments, reposts and own-post deletion.
-- Photo upload for posts, profile pictures, gallery and Wall of Shame.
-- Wall of Shame approval / removal controls and member rotation.
-- Six direct-message views plus the group chat, emoji picker and optional GIPHY search.
-- Approximate online-time counter while the current tab remains visible.
-
-## GIF search
-
-GIF search requires a GIPHY API key. Set `GIPHY_API_KEY` in `config.js`. The request uses the PG rating. Without a key, text chat and the emoji picker continue to work.
-
-## Preview locally
+## Run locally
 
 1. Extract the ZIP.
 2. Open `index.html` in a current browser, or run `python -m http.server 8000` from this folder.
 3. Visit `http://localhost:8000`.
-4. Pick a member and enter `SEXYSIX1`.
+4. Choose a name and enter `SEXYSIX1`.
 
-## Deployment
+## Important notes
 
-Upload the files to a static host such as GitHub Pages. No Supabase project, SQL schema, or environment secrets are needed. This does not provide shared live updates between members.
+This is still a static browser-only version. Its shared password is visible in JavaScript and is not secure authentication. Posts, profiles, photos, Wall of Shame submissions and chats save only in the visitor's browser; they do not sync across different devices. Do not put sensitive content or photos online using this version. GIF search needs a GIPHY API key in `config.js`; the emoji picker and text messaging UI work without one.
+
+The animated background is CSS-only and respects `prefers-reduced-motion`.
