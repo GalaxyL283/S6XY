@@ -13,6 +13,16 @@
   const PRESENCE_TTL = 45000;
   // Browser-only convenience gate. This value is visible in shipped client code; it is not secure authentication.
   const ENTRY_PASSWORD = 'SEXYSIX1';
+  // Optional Firebase Realtime Database connection for cross-device messaging.
+  let firebaseDb = null;
+  let firebaseReady = false;
+  let firebaseInitPromise = null;
+  let remoteChatQuery = null;
+  let remoteChatHandler = null;
+  let remoteChatPathActive = '';
+  let remoteNotificationsQuery = null;
+  let remoteNotificationsHandler = null;
+
   const sessionFallback = new Map();
   function getSessionValue(key) { try { return window.sessionStorage.getItem(key); } catch { return sessionFallback.get(key) || null; } }
   function setSessionValue(key,value) { try { window.sessionStorage.setItem(key,value); } catch { sessionFallback.set(key,value); } }
@@ -96,6 +106,131 @@
       console.warn('Local save failed (browser storage may be full):', error);
       toast('Could not save this change in this browser. Remove a few large photos and try again.');
     }
+  }
+
+  function hasFirebaseConfig() {
+    const c = CFG.FIREBASE_CONFIG || {};
+    return ['apiKey','authDomain','databaseURL','projectId','appId'].every(key =>
+      typeof c[key] === 'string' && c[key].trim() && !/PASTE_|YOUR_/i.test(c[key])
+    );
+  }
+
+  async function connectFirebase() {
+    if (firebaseReady) return true;
+    if (firebaseInitPromise) return firebaseInitPromise;
+    firebaseInitPromise = (async () => {
+      if (!hasFirebaseConfig()) return false;
+      if (!window.firebase || !firebase.auth || !firebase.database) {
+        console.warn('Firebase SDK did not load. Cross-device messaging is unavailable.');
+        return false;
+      }
+      try {
+        if (!firebase.apps.length) firebase.initializeApp(CFG.FIREBASE_CONFIG);
+        await firebase.auth().signInAnonymously();
+        firebaseDb = firebase.database();
+        firebaseReady = true;
+        return true;
+      } catch (error) {
+        console.error('Firebase connection failed:', error);
+        toast('Messages could not connect. Check Firebase setup and database rules.');
+        return false;
+      }
+    })();
+    const result = await firebaseInitPromise;
+    if (!result) firebaseInitPromise = null;
+    return result;
+  }
+
+  function remoteConversationId(chatId) {
+    if (chatId === 'group') return 'group';
+    if (chatId === 'notes') return null;
+    return 'dm_' + [String(currentMember.id), String(chatId)].sort().join('__');
+  }
+
+  function remoteConversationPath(chatId) {
+    const id = remoteConversationId(chatId);
+    return id ? `sexysix/messages/${id}` : null;
+  }
+
+  function stopRemoteChatListener() {
+    if (remoteChatQuery && remoteChatHandler) remoteChatQuery.off('value', remoteChatHandler);
+    remoteChatQuery = null;
+    remoteChatHandler = null;
+    remoteChatPathActive = '';
+  }
+
+  function setupRemoteChatListener(chatId = activeChat) {
+    if (!firebaseReady || !currentMember || chatId === 'notes') {
+      stopRemoteChatListener();
+      return;
+    }
+    const path = remoteConversationPath(chatId);
+    if (remoteChatPathActive === path && remoteChatQuery) return;
+    stopRemoteChatListener();
+    remoteChatPathActive = path;
+    remoteChatQuery = firebaseDb.ref(path).orderByChild('created_at').limitToLast(250);
+    remoteChatHandler = snapshot => {
+      const raw = snapshot.val() || {};
+      const messages = Object.entries(raw).map(([id, value]) => ({ ...value, id }))
+        .sort((a,b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
+      const localKey = chatId === 'group' ? 'group' : dmConversationKey(currentMember.id, chatId);
+      chatMessages[localKey] = messages;
+      if (currentView === 'chat' && String(activeChat) === String(chatId)) {
+        const area = $('chatMessages');
+        if (area) {
+          const wasNearBottom = area.scrollHeight - area.scrollTop - area.clientHeight < 120;
+          area.innerHTML = messages.map(renderMessage).join('') || '<div class="empty-state"><b>No messages yet.</b> Say something.</div>';
+          if (wasNearBottom) area.scrollTop = area.scrollHeight;
+        }
+        markChatNotificationsRead(chatId);
+      }
+    };
+    remoteChatQuery.on('value', remoteChatHandler, error => {
+      console.error('Realtime chat listener error:', error);
+      toast('Could not receive messages. Check Firebase database rules.');
+    });
+  }
+
+  function stopRemoteNotificationsListener() {
+    if (remoteNotificationsQuery && remoteNotificationsHandler) remoteNotificationsQuery.off('value', remoteNotificationsHandler);
+    remoteNotificationsQuery = null;
+    remoteNotificationsHandler = null;
+  }
+
+  function setupRemoteNotificationsListener() {
+    stopRemoteNotificationsListener();
+    if (!firebaseReady || !currentMember) return;
+    remoteNotificationsQuery = firebaseDb.ref(`sexysix/notifications/${currentMember.id}`).orderByChild('created_at').limitToLast(150);
+    remoteNotificationsHandler = snapshot => {
+      const raw = snapshot.val() || {};
+      messageNotifications = Object.entries(raw).map(([id, value]) => ({ ...value, id, recipient_id: currentMember.id }))
+        .sort((a,b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+      refreshNotificationBadge();
+      if (currentView === 'chat' && activeChat !== 'notes') markChatNotificationsRead(activeChat);
+    };
+    remoteNotificationsQuery.on('value', remoteNotificationsHandler, error => {
+      console.error('Realtime notification listener error:', error);
+      toast('Message alerts could not load.');
+    });
+  }
+
+  async function sendRemoteNotifications(chatId, message) {
+    if (!firebaseReady || !currentMember || chatId === 'notes') return;
+    const recipientIds = chatId === 'group'
+      ? members.filter(member => member.id !== currentMember.id).map(member => member.id)
+      : [chatId];
+    const recipientChatId = chatId === 'group' ? 'group' : currentMember.id;
+    const preview = message.body || (message.gif_url ? 'Sent A GIF' : 'Sent A Photo');
+    await Promise.all(recipientIds.map(recipientId => {
+      const ref = firebaseDb.ref(`sexysix/notifications/${recipientId}`).push();
+      return ref.set({
+        sender_id: currentMember.id,
+        chat_id: recipientChatId,
+        body: String(preview).slice(0, 100),
+        created_at: message.created_at,
+        read: false
+      });
+    }));
   }
 
   let mediaDbPromise;
@@ -196,9 +331,14 @@
     if(!currentMember)return;
     let changed=false;
     messageNotifications.forEach(n=>{
-      if(String(n.recipient_id)===String(currentMember.id) && String(n.chat_id)===String(chatId) && !n.read){n.read=true;changed=true;}
+      if(String(n.recipient_id)===String(currentMember.id) && String(n.chat_id)===String(chatId) && !n.read){
+        n.read=true;changed=true;
+        if(firebaseReady && n.id && !String(n.id).startsWith('notif-')) {
+          firebaseDb.ref(`sexysix/notifications/${currentMember.id}/${n.id}`).update({read:true}).catch(error=>console.warn('Could not mark notification read:',error));
+        }
+      }
     });
-    if(changed)saveLocalState();
+    if(changed && !firebaseReady)saveLocalState();
     refreshNotificationBadge();
   }
   function addMessageNotifications(chatId, message) {
@@ -256,6 +396,8 @@
   function signOut() {
     const previous=currentMember?.id||'';
     stopPresenceTicker();
+    stopRemoteChatListener();
+    stopRemoteNotificationsListener();
     removeSessionValue(SESSION_KEY);
     if(activeTicker){clearInterval(activeTicker);activeTicker=null;}
     currentMember=null;
@@ -325,6 +467,8 @@
     $('topbarTitle').textContent=title || ({home:'Home',gallery:'Memory wall',brocode:'The Bro Code',snake:'Snake',chat:'Messages',profile:'Profile'}[view]||'Home');
     if (!options.skipHistory) writeRouteState('push');
     renderView();
+    if(view==='chat' && firebaseReady && activeChat!=='notes') setupRemoteChatListener(activeChat);
+    else if(view!=='chat') stopRemoteChatListener();
     if(view==='chat' && isLive) setupRealtime();
     else if(realtimeChannel && isLive){db.removeChannel(realtimeChannel);realtimeChannel=null;}
   }
@@ -691,7 +835,8 @@
       ${contacts}
       <button class="chat-list-person ${isGroup?'active':''}" data-chat="group"><div class="group-chat-icon">✳</div><span><b>Group Chat</b><small>Six Members</small></span></button>
       </aside><section class="chat-window"><header class="chat-window-head">${isGroup?'<div class="group-chat-icon">✳</div>':avatar(target)}<div><b>${isGroup?'Group Chat':(isNotes?'Personal Notes':escapeHtml(target.display_name))}</b>${isGroup?`<small class="group-participants">${escapeHtml(groupNames)}</small>`:(isNotes?'<small>Your Private Notes</small>':'<small>Direct Message</small>')}</div></header>
-      <div id="chatMessages" class="chat-messages">${msgs.map(renderMessage).join('')}</div>
+      ${!firebaseReady&&!isNotes?'<div class="chat-sync-note">Cross-device messaging is not connected yet. Add your Firebase project details in <code>config.js</code> to share chats between devices.</div>':''}
+      <div id="chatMessages" class="chat-messages">${msgs.map(renderMessage).join('') || '<div class="empty-state"><b>No messages yet.</b> Say something.</div>'}</div>
       <form id="chatForm" class="chat-composer"><button class="chat-tool-button" type="button" id="emojiButton" title="Emoji">☺</button><button class="chat-tool-button" type="button" id="gifButton" title="GIFs">GIF</button><input id="chatInput" class="chat-input" placeholder="${isNotes?'Write A Note To Yourself…':'Write A Message…'}" autocomplete="off"><button class="send-button" type="submit">SEND ↗</button>
       <div id="emojiPanel" class="emoji-panel hidden"><div class="emoji-grid">${EMOJIS.map(em=>`<button class="emoji-choice" type="button" data-emoji="${em}">${em}</button>`).join('')}</div></div>
       <div id="gifPanel" class="gif-panel hidden"><input id="gifSearch" class="search-input" placeholder="Search GIFs…"><div class="gif-results" id="gifResults"></div><div class="gif-attribution">GIF search powered by GIPHY</div></div></form></section></div>`;
@@ -705,6 +850,8 @@
     $('gifButton').addEventListener('click',()=>togglePanel('gifPanel'));
     $('gifSearch').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();searchGifs(e.target.value);}});
     const msgArea=$('chatMessages');msgArea.scrollTop=msgArea.scrollHeight;
+    if (firebaseReady && !isNotes) setupRemoteChatListener(activeChat);
+    else if (isNotes) stopRemoteChatListener();
   }
 
   function titleCaseWords(value='') {
@@ -735,10 +882,43 @@
 
   async function sendMessage(e) {
     e.preventDefault();
-    const text=titleCaseWords($('chatInput').value.trim());if(!text&&!selectedGif)return;
+    const text=titleCaseWords($('chatInput').value.trim());
+    if(!text&&!selectedGif)return;
     const message={id:'local-'+Date.now(),sender_id:currentMember.id,body:text,gif_url:selectedGif,created_at:new Date().toISOString()};
-    if(isLive){const payload={sender_id:currentMember.id,is_group:activeChat==='group',recipient_id:activeChat==='group'?null:activeChat,body:text||null,gif_url:selectedGif||null};const {error}=await db.from('messages').insert(payload);if(error){toast('Message failed: '+error.message);return;}await loadMessages();}else{const storageKey=activeChat==='notes'?`notes:${currentMember.id}`:(activeChat==='group'?'group':dmConversationKey(currentMember.id,activeChat));const list=chatMessages[storageKey]||(chatMessages[storageKey]=activeChat==='group'?[...sampleMessages.group]:[]);list.push(message);}
-    addMessageNotifications(activeChat,message);saveLocalState();selectedGif=null;$('chatInput').value='';$('emojiPanel').classList.add('hidden');$('gifPanel').classList.add('hidden');renderChat();
+    const storageKey=activeChat==='notes'?`notes:${currentMember.id}`:(activeChat==='group'?'group':dmConversationKey(currentMember.id,activeChat));
+
+    if (firebaseReady && activeChat !== 'notes') {
+      try {
+        const ref = firebaseDb.ref(remoteConversationPath(activeChat)).push();
+        const remoteMessage = {
+          sender_id: currentMember.id,
+          sender_name: currentMember.display_name,
+          body: text || '',
+          gif_url: selectedGif || '',
+          created_at: message.created_at
+        };
+        await ref.set(remoteMessage);
+        message.id = ref.key;
+        await sendRemoteNotifications(activeChat, message);
+      } catch (error) {
+        console.error('Message send failed:', error);
+        toast('Message did not send. Check your Firebase connection and rules.');
+        return;
+      }
+    } else {
+      const list=chatMessages[storageKey]||(chatMessages[storageKey]=[]);
+      list.push(message);
+      if(activeChat!=='notes') addMessageNotifications(activeChat,message);
+      if(activeChat!=='notes') toast('Saved In This Browser Only — Connect Firebase To Share Across Devices.');
+    }
+
+    saveLocalState();
+    selectedGif=null;
+    $('chatInput').value='';
+    $('emojiPanel').classList.add('hidden');
+    $('gifPanel').classList.add('hidden');
+    if (firebaseReady && activeChat !== 'notes') setupRemoteChatListener(activeChat);
+    else renderChat();
   }
 
   function togglePanel(id){const other=id==='emojiPanel'?'gifPanel':'emojiPanel';$(other).classList.add('hidden');$(id).classList.toggle('hidden');}
@@ -857,14 +1037,19 @@
     window.addEventListener('popstate',()=>{ if(currentMember) applyRouteFromLocation(); });
     window.addEventListener('storage',event=>{if(event.key===PRESENCE_KEY){readPresenceMap();refreshPresenceMarkers();}});
     document.addEventListener('visibilitychange',()=>{if(currentMember)pulsePresence();});
-    $('entryForm').addEventListener('submit',event=>{
+    $('entryForm').addEventListener('submit',async event=>{
       event.preventDefault();
       const name=$('entryName').value;const password=$('entryPassword').value;
       if(!name){$('entryError').textContent='Choose your name first.';return;}
       if(password!==ENTRY_PASSWORD){$('entryError').textContent='That password does not match. Try again.';$('entryPassword').focus();return;}
       currentMember=getMember(name);profileTarget=currentMember.id;profileTab='posted';currentView='home';activeChat='group';
+      $('entryError').textContent='';$('entryPassword').value='';
+      const connected=await connectFirebase();
       setSessionValue(SESSION_KEY,currentMember.id);
-      $('entryError').textContent='';$('entryPassword').value='';showApp();writeRouteState('replace');
+      showApp();
+      if(connected){setupRemoteNotificationsListener();toast('Connected — Messages Sync Across Devices.');}
+      else toast('Firebase Not Set Up — Messages Stay In This Browser.');
+      writeRouteState('replace');
     });
     $('togglePassword').addEventListener('click',()=>{
       const input=$('entryPassword');const revealing=input.type==='password';input.type=revealing?'text':'password';$('togglePassword').textContent=revealing?'HIDE':'SHOW';
@@ -877,7 +1062,11 @@
     await hydrateStoredPhotos();
     const sessionId=getSessionValue(SESSION_KEY);
     if(sessionId && seedMembers.some(m=>m.id===sessionId)) {
-      currentMember=getMember(sessionId);profileTarget=currentMember.id;showApp();applyRouteFromLocation();if(!window.location.hash)writeRouteState('replace');
+      currentMember=getMember(sessionId);
+      await connectFirebase();
+      profileTarget=currentMember.id;showApp();
+      if(firebaseReady) setupRemoteNotificationsListener();
+      applyRouteFromLocation();if(!window.location.hash)writeRouteState('replace');
     } else {
       showEntry();
     }

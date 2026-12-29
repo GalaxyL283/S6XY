@@ -1,0 +1,18 @@
+{
+  "rules": {
+    "sexysix": {
+      ".read": "auth != null",
+      ".write": "auth != null",
+      "messages": {
+        "$conversationId": {
+          ".indexOn": ["created_at"]
+        }
+      },
+      "notifications": {
+        "$memberId": {
+          ".indexOn": ["created_at"]
+        }
+      }
+    }
+  }
+}
